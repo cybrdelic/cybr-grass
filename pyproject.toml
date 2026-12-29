@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cybr-grass"
+version = "0.1.0"
+requires-python = ">=3.11"
+description = "Standalone ecological grass modeling, closed-manifold botany, 72 Hz wind/lodging solvers, CUDA aerial sward renderer, and GLSL foliage shaders"
+readme = "README.md"
+license = { text = "MIT" }
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "numba>=0.60",
+    "opencv-python>=4.8",
+]
+
+[project.optional-dependencies]
+media = ["pillow>=10.0"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+cybr-grass = "cybr_grass.cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "python" }
+
+[tool.setuptools.packages.find]
+where = ["python"]
+include = ["cybr_grass*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

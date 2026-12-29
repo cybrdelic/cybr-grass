@@ -1,0 +1,27 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_scalar_block_layout : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+
+layout(local_size_x = 128) in;
+
+struct VertexGPU {
+    vec3 position;
+    float u;
+    vec3 normal;
+    float v;
+    vec4 tangent;
+    vec4 color;
+};
+
+layout(buffer_reference, scalar) buffer DeformOutput { VertexGPU v[]; };
+layout(push_constant, scalar) uniform Inputs {
+    DeformOutput dst;
+    uint64_t fixedAddr;
+    uint64_t frameAddr;
+    uint count;
+    uint kind;
+} pc;
+
+#include "wind.glsl"

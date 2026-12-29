@@ -1,0 +1,140 @@
+// Closed perimeter, continuous collar and wrapped sheath. All lengths in mm.
+// Each 72-vertex dispatch page maps to part of a longitudinal chart.
+void shootSurface(uint i, uint local, Stalk b) {
+    int pageCode = int(b.root.w + .5), pages = pageCode / 100;
+    int width = pages == 2 ? 12 : pages == 6 ? 18 : pages == 15 ? 30 : 54;
+    int rows = pages * 72 / width;
+    int v = (pageCode % 100) * 72 + int(local);
+    int idx = v % width, halfN = width / 2;
+    float t = float(v / width) / float(rows - 1);
+    float skin = idx < halfN ? 1. : -1.;
+    float x = float(idx < halfN ? idx : width - 1 - idx) / float(halfN - 1);
+    float u = x * 2. - 1.;
+    float a = abs(u);
+    int species = int(b.root.z + .5);
+    float az = b.pressure.x, twist = b.pressure.z, seed = b.pressure.w;
+    float w = b.root.y, age = b.habit.w;
+    float collar = .33 - .19 * age;
+    bool dead = species == 3;
+    bool ear = species == 5;
+    bool shaft = species == 4;
+    float seam = (floor(seed * 19.) - 9.) / 21.;
+    float crack = exp(-pow(abs((u - seam) * float(halfN - 1) * .54), 2.));
+    float damaged = step(.54, age) * step(.5, seed);
+    float split = damaged * (.12 * crack + .042 * (1. + sin(u * 9. + seed * 14.)));
+    float along = t - split * pow(t, 4.);
+    if (ear) along = age;
+    if (shaft) along = t;
+
+    uint offset = uint(b.root.x + .5);
+    RodPoints rods = RodPoints(pc.frameAddr);
+    bool pressed = b.pressure.y == -1002.;
+    vec4 effect = pressed ? rods.p[530000u + offset / 12u] : vec4(0.);
+    float pressure = effect.x;
+
+    float q = 11. * along;
+    uint k = uint(min(10., floor(q)));
+    uint j = k + offset;
+    vec4 p0 = rods.p[j], p1 = rods.p[j + 1u];
+    vec4 d0 = k == 0u ? p1 - p0 : .5 * (p1 - rods.p[j - 1u]);
+    vec4 d1 = k == 10u ? p1 - p0 : .5 * (rods.p[j + 2u] - p0);
+    float r = q - float(k), s = 1. - r;
+    vec4 origin = mix(p0, p1, r * r * (3. - 2. * r)) + r * s * (s * d0 - r * d1);
+    vec3 axis = normalize((p1.xyz - p0.xyz) * 6. * r * s + d0.xyz * s * (1. - 3. * r) + d1.xyz * r * (3. * r - 2.));
+    vec3 radial = vec3(cos(az), 0, sin(az));
+    vec3 side = vec3(-sin(az), 0, cos(az));
+    // Parallel-transport the basal width around the bending axis.
+    vec3 vrot = cross(vec3(0., 1., 0.), axis);
+    side = normalize(side + cross(vrot, side) + cross(vrot, cross(vrot, side)) / max(.00001, 1. + axis.y));
+    if (pressure > .0001) {
+        vec3 acrossMat = cross(axis, vec3(0, 1, 0));
+        vec3 other = cross(axis, side);
+        float roll = pressure * 1.14 * dot(side, acrossMat) * dot(other, acrossMat);
+        side = normalize(side * cos(roll) + other * sin(roll));
+    }
+    vec3 face = normalize(cross(side, axis));
+    vec3 p = origin.xyz, N = face;
+    vec3 albedo = b.habit.rgb;
+    float y = t;
+
+    if (ear || shaft) {
+        float angle = float(idx) * 6.2831853 / float(width);
+        if (ear) {
+            vec3 L = normalize(axis + radial * (.29 + .42 * t + .16 * seed));
+            p += twist * t * L;
+            axis = L;
+            side = normalize(side - dot(side, L) * L);
+            face = cross(side, L);
+            w *= max(.013, .51 * (1. - t) + sin(3.14159 * pow(t, .58)) * .87);
+            albedo = mix(albedo, vec3(.394, .266, .073), .46 * t + .32 * seed);
+        } else {
+            w *= 1. - .71 * t;
+        }
+        N = normalize(cos(angle) * side + sin(angle) * face);
+        p += w * (ear ? .88 + .12 * cos(3. * angle) : 1.) * N;
+        y += ear ? 6. : 4.;
+    } else {
+        float freeLeaf = dead ? 1. : smoothstep(collar - .06, collar + .11, t);
+        float distanceUp = dead ? t : clamp((t - collar) / (1. - collar), 0., 1.);
+        float tilt = origin.w + twist * distanceUp * (.39 + .61 * distanceUp);
+        tilt = mix(tilt, .24 * sin(t * 7. + seed * 77.), pressure);
+        tilt += freeLeaf * (.097 * sin(seed * 67. + t * 9.) + .039 * sin(26. * t + twist));
+        if (dead) tilt += .64 * sin(12. * t + seed * 6.28);
+        vec3 R = side * cos(tilt) + face * sin(tilt);
+        vec3 B = face * cos(tilt) - side * sin(tilt);
+        float fade = 1. - pow(distanceUp, 2.08 + seed * 2.24);
+        float lip = exp(-abs(t - collar) * 52.);
+        float drought = sin(.023 * rods.p[offset].x + .041 * rods.p[offset].z + .6 * sin(.052 * rods.p[offset].x));
+        float taper = mix(.61, 1.03, smoothstep(.12, .86, seed));
+        float blade = w * taper * (.9 + .1 * sin(5. * t + twist)) * (.009 + .991 * fade);
+        float mottled = sin(51. * t + seed * 129. + 5. * sign(u));
+        blade *= 1. - (.03 + .16 * age * age) * pow(max(.0, mottled), 5.) * freeLeaf;
+        blade *= 1. + freeLeaf * (.071 * u * sin(9. * t + seed * 61.) - .068 * drought + .077 * sin(t * 8. + seed * 712.));
+        float angular = species == 1 ? 1.29 : species == 2 ? .78 : .47;
+        float curl = angular * (1. - .39 * age) * (.77 + .31 * sin(seed * 17. + t * 5.)) + .61 * (1. - freeLeaf);
+        curl *= 1. + freeLeaf * (.215 * drought + .119 * sin(11. * t + seed * 71.) - .41 * pressure);
+        float phi = species == 2 ? 1.28 : species == 1 ? .84 : .48;
+        float d = 1. - .48 * a;
+        float rib = exp(-a * 17.);
+        float thick = (species == 1 ? .057 : .083) * d * (1. + 1.05 * rib) * (.19 + .81 * fade);
+        float groove = sin(21.991 * u);
+        float z = blade * (curl * (sqrt(.004 + u * u) - .061) + .071 * phi * u * u + .013 * groove);
+        float slope = curl * u / sqrt(.004 + u * u) + .142 * phi * u + .096 * cos(21.991 * u);
+        vec3 norm = normalize(B - slope * R);
+        vec3 top = R * (u * blade) + B * z + norm * (skin * thick);
+        float arc = 2.76 + .22 * sin(2.4 * seed) - .29 * t;
+        float radius = (.205 + .527 * age) * (.76 + .34 * w);
+        vec3 wrap = R * sin(u * arc) - B * cos(u * arc);
+        vec3 sheath = (radius - skin * .052 + lip * .16) * wrap;
+        sheath += axis * lip * (.13 + .83 * pow(a, 4.));
+        p += mix(sheath, top, freeLeaf);
+        N = normalize(mix(-wrap, norm, freeLeaf) * skin);
+        if (idx == 0 || idx == halfN - 1 || idx == width - 1 || idx == halfN) N = normalize(N + .6 * sign(u) * R);
+        float senescence = smoothstep(.91, 1.17, age + .22 * t + .084 * sin(seed * 584.) + .061 * u);
+        if (dead) senescence = 1.;
+        vec3 straw = mix(vec3(.122, .073, .026), vec3(.424, .286, .103), seed);
+        vec3 base = mix(vec3(.20, .198, .074), vec3(.055, .127, .024), .15 + .84 * seed);
+        base = mix(base, vec3(.32, .127, .067), .68 * smoothstep(.62, .94, age));
+        albedo = mix(base, albedo, freeLeaf);
+        senescence = max(senescence, smoothstep(.8, 1.23, t + .13 * drought + .24 * age + .091 * sin(seed * 355.)) * .71);
+        albedo = mix(albedo, straw, senescence);
+        albedo *= mix(vec3(.92, 1.025, 1.07), vec3(1.23, .968, .88), .5 + .5 * drought);
+        albedo *= .81 + .19 * freeLeaf + .28 * rib + .21 * lip + .05 * skin;
+        y += skin > 0. ? 14. : 16.;
+    }
+
+    if (pressed) {
+        float exposure = min(1., pressure * (.28 + .54 * abs(N.y)) * (.78 + .16 * skin) * (.86 + .44 * seed));
+        vec3 wax = mix(vec3(.237, .269, .079), vec3(.379, .288, .104), smoothstep(.17, .81, seed * age));
+        albedo = mix(albedo, wax * (.71 + .33 * t), exposure);
+    }
+
+    VertexGPU leaf;
+    leaf.position = vec3(48., 0., 0.) + .008 * p;
+    leaf.normal = N;
+    leaf.tangent = vec4(axis, 1.);
+    leaf.u = x;
+    leaf.v = y;
+    leaf.color = vec4(albedo, seed);
+    pc.dst.v[i] = leaf;
+}

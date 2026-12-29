@@ -1,0 +1,39 @@
+# Build artifacts and Python caches
+build/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Native binaries and intermediates
+*.exe
+*.obj
+*.lib
+*.exp
+*.dll
+*.pdb
+*.so
+*.dylib
+*.rsp
+*.spv
+
+# Large generated geometry, caches, renders, and logs
+*.rgb
+*.rgba
+*.bin
+*.nodes
+*.npz
+*.npy
+*.ply
+*.mp4
+*.wav
+*.log
+*.vol
+*.hdr
+*.blend*
+out/
+work/
+
+# Keep small showcase stills in media/
+!media/*.jpg
