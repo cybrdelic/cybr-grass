@@ -57,7 +57,7 @@ bool parseArgs(int argc, char** argv, CliOptions& opt) {
             opt.renderScale = std::clamp(std::stof(argv[++i]), 0.50f, 1.00f);
         } else if (a == "--style" && i + 1 < argc) {
             opt.style = argv[++i];
-            if (opt.style != "organic" && opt.style != "prism" && opt.style != "abyssal" && opt.style != "cyber") {
+            if (opt.style != "organic" && opt.style != "prism" && opt.style != "abyssal" && opt.style != "cyber" && opt.style != "mobius") {
                 std::cerr << "Unknown --style value: " << opt.style << std::endl;
                 return false;
             }
@@ -471,6 +471,76 @@ void updateCyberLights(Scene& scene, f32 tSec) {
              {0.08f, 0.66f, 1.00f}, 20000.0f, 8.5f);
 }
 
+void updateMobiusLights(Scene& scene, f32 tSec) {
+    auto& lights = scene.dynamicLights();
+    lights.clear();
+
+    auto addSpot = [&](glm::vec3 pos, f32 radius, glm::vec3 aimTarget, f32 innerDeg, f32 outerDeg,
+                       glm::vec3 color, f32 intensity, f32 maxRange) {
+        DynamicLightGPU dl{};
+        dl.posRadius = glm::vec4(pos, radius);
+        dl.colorIntensity = glm::vec4(color, intensity);
+        dl.dirSpot = glm::vec4(glm::normalize(aimTarget - pos), std::cos(glm::radians(outerDeg)));
+        dl.spotParams = glm::vec4(std::cos(glm::radians(innerDeg)), maxRange, 1.0f, 0.0f);
+        lights.push_back(dl);
+    };
+    auto addPoint = [&](glm::vec3 pos, f32 radius, glm::vec3 color, f32 intensity, f32 maxRange) {
+        DynamicLightGPU dl{};
+        dl.posRadius = glm::vec4(pos, radius);
+        dl.colorIntensity = glm::vec4(color, intensity);
+        dl.dirSpot = glm::vec4(0.0f, -1.0f, 0.0f, -2.0f);
+        dl.spotParams = glm::vec4(0.0f, maxRange, 0.0f, 0.0f);
+        lights.push_back(dl);
+    };
+
+    // Shared closed-form constants mirrored bit-for-bit in examples/10_cybernetic_fiber_optic_mobius.py.
+    constexpr f32 kOriginX = 48.0f;
+    constexpr f32 kScale = 0.008f;
+    constexpr f32 kCenterY = 315.0f * kScale; // 2.52f
+    constexpr f32 kRadius = 235.0f * kScale;  // 1.88f
+    constexpr f32 kTiltX = 24.0f * (3.14159265358979323846f / 180.0f);
+    constexpr f32 kTwoPi = 6.28318530717958647692f;
+    constexpr f32 kFourPi = 12.56637061435917295385f;
+    constexpr f32 kOmegaAmber = kFourPi / 7.5f;
+    constexpr f32 kOmegaCyan = kFourPi / 6.0f;
+    const f32 ct = std::cos(kTiltX);
+    const f32 st = std::sin(kTiltX);
+
+    auto mobiusPoint = [&](f32 u, f32 normalOff) -> glm::vec3 {
+        const f32 cu = std::cos(u);
+        const f32 su = std::sin(u);
+        const f32 ch = std::cos(0.5f * u);
+        const f32 sh = std::sin(0.5f * u);
+        const f32 lx = kRadius * cu + normalOff * (-sh * cu);
+        const f32 ly = normalOff * ch;
+        const f32 lz = kRadius * su + normalOff * (-sh * su);
+        return {kOriginX + lx, kCenterY + ly * ct - lz * st, ly * st + lz * ct};
+    };
+    auto wrap4Pi = [&](f32 x) -> f32 {
+        f32 m = std::fmod(x, kFourPi);
+        if (m < 0.0f) m += kFourPi;
+        return m;
+    };
+
+    // 1-2. Sculpted architectural studio rim spotlights framing the hovering titanium Mobius silhouette
+    addSpot({kOriginX - 5.2f, 6.2f, -4.4f}, 0.95f, {kOriginX, kCenterY, 0.0f}, 24.0f, 50.0f,
+            {0.46f, 0.74f, 1.00f}, 95000.0f, 26.0f);
+    addSpot({kOriginX + 5.4f, 5.4f, 4.2f}, 0.95f, {kOriginX, kCenterY, 0.0f}, 26.0f, 52.0f,
+            {1.00f, 0.84f, 0.64f}, 68000.0f, 26.0f);
+
+    // 3-4. Twin molten amber-gold synaptic wave lights traversing the full 4*pi Mobius circuit
+    const f32 uA1 = wrap4Pi(tSec * kOmegaAmber);
+    const f32 uA2 = wrap4Pi(uA1 + kTwoPi);
+    addPoint(mobiusPoint(uA1, 0.48f), 0.32f, {1.00f, 0.52f, 0.12f}, 42000.0f, 10.5f);
+    addPoint(mobiusPoint(uA2, 0.48f), 0.32f, {1.00f, 0.52f, 0.12f}, 42000.0f, 10.5f);
+
+    // 5-6. Twin counter-propagating cryo-cyan wave lights
+    const f32 uC1 = wrap4Pi(-tSec * kOmegaCyan + 1.05f * 3.14159265358979323846f);
+    const f32 uC2 = wrap4Pi(uC1 + kTwoPi);
+    addPoint(mobiusPoint(uC1, 0.48f), 0.30f, {0.08f, 0.78f, 1.00f}, 40000.0f, 10.0f);
+    addPoint(mobiusPoint(uC2, 0.48f), 0.30f, {0.08f, 0.78f, 1.00f}, 40000.0f, 10.0f);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -478,7 +548,7 @@ int main(int argc, char** argv) {
     if (!parseArgs(argc, argv, opt)) {
         std::cerr << "Usage: " << argv[0]
                   << " <track.txt> <width> <height> <spp> <out.rgba> <meadow.bin> <debugView> <wind.nodes> [hdri_path]"
-                  << " [--upscaler rr|sr|tsr] [--scale 1.0] [--style organic|prism|abyssal|cyber] [--bounces N] [--tex-dir <dir>] [--clay] [--direct-frame] [--no-tiling]\n";
+                  << " [--upscaler rr|sr|tsr] [--scale 1.0] [--style organic|prism|abyssal|cyber|mobius] [--bounces N] [--tex-dir <dir>] [--clay] [--direct-frame] [--no-tiling]\n";
         return 1;
     }
     if (opt.spp != 1) {
@@ -488,7 +558,8 @@ int main(int argc, char** argv) {
 
     const bool isPrism = (opt.style == "prism");
     const bool isAbyssal = (opt.style == "abyssal");
-    const bool isCyber = (opt.style == "cyber");
+    const bool isMobius = (opt.style == "mobius");
+    const bool isCyber = (opt.style == "cyber") || isMobius;
     const u32 maxBounces = (opt.maxBounces > 0) ? static_cast<u32>(opt.maxBounces) : ((isPrism || isAbyssal || isCyber) ? 3u : 3u);
 
     Scene scene;
@@ -614,6 +685,8 @@ int main(int argc, char** argv) {
         addPrismJewelLights(scene);
     } else if (isAbyssal && !opt.clay) {
         addAbyssalReefLights(scene);
+    } else if (isMobius && !opt.clay) {
+        updateMobiusLights(scene, 0.0f);
     } else if (isCyber && !opt.clay) {
         updateCyberLights(scene, 0.0f);
     }
@@ -716,7 +789,9 @@ int main(int argc, char** argv) {
 
         const int key = opt.directFrame ? static_cast<int>(std::lround(time)) : static_cast<int>(std::lround(time * 60.0f));
         readFrame(field, key, cropFrame);
-        if (isCyber && !opt.clay) {
+        if (isMobius && !opt.clay) {
+            updateMobiusLights(sc, time / 24.0f);
+        } else if (isCyber && !opt.clay) {
             updateCyberLights(sc, time / 24.0f);
         }
         for (auto& m : sc.meshes()) {

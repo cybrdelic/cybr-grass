@@ -58,9 +58,22 @@ void shootSurface(uint i, uint local, Stalk b) {
     vec3 axis = normalize((p1.xyz - p0.xyz) * 6. * r * s + d0.xyz * s * (1. - 3. * r) + d1.xyz * r * (3. * r - 2.));
     vec3 radial = vec3(cos(az), 0, sin(az));
     vec3 side = vec3(-sin(az), 0, cos(az));
-    // Parallel-transport the basal width around the bending axis.
-    vec3 vrot = cross(vec3(0., 1., 0.), axis);
-    side = normalize(side + cross(vrot, side) + cross(vrot, cross(vrot, side)) / max(.00001, 1. + axis.y));
+    if (cyber) {
+        // Temporally stable, singularity-free frame anchored to static per-fiber reference (az, twist) & root tangent.
+        vec3 axis0 = normalize(rods.p[offset + 1u].xyz - rods.p[offset].xyz);
+        float rt = clamp(twist, -0.999, 0.999);
+        float rh = sqrt(max(0., 1. - rt * rt));
+        vec3 refVec = vec3(rh * cos(az), rt, rh * sin(az));
+        if (abs(dot(refVec, axis0)) > 0.92) refVec = (abs(axis0.y) < 0.9) ? vec3(0., 1., 0.) : vec3(1., 0., 0.);
+        vec3 side0 = normalize(cross(refVec, axis0));
+        vec3 vrot0 = cross(axis0, axis);
+        float c0 = dot(axis0, axis);
+        side = normalize(side0 + cross(vrot0, side0) + cross(vrot0, cross(vrot0, side0)) / max(1e-4, 1. + c0));
+    } else {
+        // Parallel-transport the basal width around the bending axis.
+        vec3 vrot = cross(vec3(0., 1., 0.), axis);
+        side = normalize(side + cross(vrot, side) + cross(vrot, cross(vrot, side)) / max(.00001, 1. + axis.y));
+    }
     if (pressure > .0001) {
         vec3 acrossMat = cross(axis, vec3(0, 1, 0));
         vec3 other = cross(axis, side);

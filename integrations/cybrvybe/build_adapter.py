@@ -33,9 +33,14 @@ def _replace_required(text: str, old: str, new: str, label: str) -> str:
 
 
 def _prepare_shaders(eng: Path, dst_shaders: Path) -> None:
-    if dst_shaders.exists():
-        shutil.rmtree(dst_shaders)
     dst_shaders.mkdir(parents=True, exist_ok=True)
+    for child in dst_shaders.iterdir():
+        if child.name == ".cache":
+            continue
+        if child.is_dir():
+            shutil.rmtree(child)
+        else:
+            child.unlink()
 
     # 1. Mirror all current CybrVybe shaders first so MaterialGPU (224B) & RT ABI match build-fast/*.obj.
     eng_shaders = eng / "shaders"

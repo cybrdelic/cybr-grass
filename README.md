@@ -8,6 +8,19 @@ Extracted from `cybrvybe-first-light` into a clean, self-contained repository wi
 
 ## Animated Showcase Gallery
 
+### Cybernetic Fiber-Optic Möbius Strip — CybrVybe RT + DLSS 4.5 RR
+
+`18,200` optical filaments (`17,200` fine + `1,000` hero relay spires with brushed champagne-gold ferrules) planted with area-preserving blue-noise Jacobian sampling across the full `4π` single-sided surface of a hovering, watertight anodized-titanium Möbius core (`5,120` verts / `10,240` tris, `0` boundary edges), plus a beveled floor levitation ring (`2,628,801` total vertices / `5,182,720` triangles). Singularity-free static 3D per-fiber frames prevent bowtie pinches across upside-down orientations. Rendered with 3-bounce hardware ray tracing + NVIDIA DLSS 4.5 Ray Reconstruction (`960×540 → 1920×1080`, `24 fps`, `360` master frames / `390` incl. preroll). Measured on GPU: `254.71 ms` avg (`3.93 fps`, p95 `472.96 ms`); `4π` coupled-wave bake: max arc-length error `2.14e-14`, core penetration `0.000 mm`, floor penetration `0.000 mm`, min tip height `120.0 mm`.
+
+| **Möbius Reveal (`4π` Dual-Wave)** | **Twist Archway** |
+|---|---|
+| ![Cybernetic fiber-optic Mobius strip reveal](media/cyber_mobius_reveal.gif) | ![Cybernetic fiber-optic Mobius twist archway](media/cyber_mobius_twist.gif) |
+| Counter-propagating amber-gold & cryo-cyan pulses traversing the full `4π` circuit | Helical transition through the `90°` twist neck with honed-basalt floor reflections |
+
+![Cybernetic Fiber-Optic Mobius RT+RR 6-panel contact sheet](media/cyber_mobius_contact_sheet.jpg)
+
+---
+
 ### Cybernetic Fiber-Optic / Neural Pulse Field — CybrVybe RT + DLSS 4.5 RR
 
 `18,200` optical filaments (`17,200` fine + `1,000` hero relay spires with brushed champagne-gold ferrules), `2,624,001` vertices / `5,173,120` triangles, 3-bounce hardware ray tracing + NVIDIA DLSS 4.5 Ray Reconstruction (`960×540 → 1920×1080`, `24 fps`, `360` master frames / `390` incl. preroll). Measured on GPU: `355.59 ms` avg (`2.81 fps`, p95 `588.34 ms`); coupled elastic-rod wave bake: max arc-length error `4.85e-15`, floor penetration `0.000 mm`.
@@ -117,6 +130,7 @@ python examples/05_variation_showcase.py
 python integrations/cybrvybe/build_adapter.py
 python examples/06_cybrvybe_rt_rr_kino.py --mode master --upscaler rr --scale 0.50 --bounces 3
 python examples/09_cybernetic_fiber_optic_field.py --mode master --upscaler rr --scale 0.50 --bounces 3
+python examples/10_cybernetic_fiber_optic_mobius.py --mode master --upscaler rr --scale 0.50 --bounces 3
 ```
 
 ### 4. CLI shortcuts
