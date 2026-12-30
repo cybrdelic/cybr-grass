@@ -1,0 +1,95 @@
+"""Verify standalone sound synthesis and Codex-style motion design primitives."""
+
+from pathlib import Path
+
+import numpy as np
+from scipy.io import wavfile
+
+from cybr_grass.motion_design import (
+    apply_cinema_halation,
+    compose_focus_frame,
+    focus_pane_cues,
+    pchip_speed_ramp,
+    project_world_to_screen,
+)
+from cybr_grass.sound import (
+    RATE,
+    apply_gallery_reverb,
+    equal_power_pan,
+    master_audio,
+    place_transient_cue,
+    synthesize_mobius_soundtrack,
+)
+
+
+def test_equal_power_pan_and_transient_alignment():
+    mono = np.ones(1000, dtype=np.float64)
+    panned = equal_power_pan(mono, np.linspace(-1.0, 1.0, 1000))
+    assert panned.shape == (1000, 2)
+    energy = panned[:, 0] ** 2 + panned[:, 1] ** 2
+    assert np.allclose(energy, 1.0, atol=1.0e-12)
+
+    src = np.zeros(RATE, dtype=np.float64)
+    mark_s = 0.20
+    src[int(round(mark_s * RATE))] = 1.0
+    bus = np.zeros((RATE * 2, 2), dtype=np.float64)
+    hit_s = 1.15
+    place_transient_cue(bus, src, 0.0, 0.5, mark_s, hit_s, speed=1.25, gain_db=-3.0, pan=0.0, fade_s=0.001)
+    peak_idx = int(np.argmax(np.abs(bus[:, 0])))
+    err_ms = abs(peak_idx / RATE - hit_s) * 1000.0
+    assert err_ms < 2.0, f"Transient alignment drift {err_ms:.2f} ms"
+
+
+def test_reverb_and_soundtrack_generation(tmp_path: Path):
+    dry = np.zeros((RATE // 2, 2), dtype=np.float64)
+    dry[1000] = 0.5
+    wet = apply_gallery_reverb(dry)
+    assert wet.shape == dry.shape and np.isfinite(wet).all()
+    assert np.max(np.abs(wet[1500:])) > 0.005
+
+    mastered = master_audio(wet)
+    assert np.isfinite(mastered).all()
+    assert np.max(np.abs(mastered)) <= 0.78
+
+    telemetry = {
+        "bend_energy": np.linspace(0.2, 1.0, 96),
+        "tip_speed": 0.5 + 0.4 * np.sin(np.linspace(0.0, 6.0, 96)),
+        "amber_pan": np.sin(np.linspace(0.0, 3.14, 96)) * 0.7,
+        "cyan_pan": -np.sin(np.linspace(0.0, 3.14, 96)) * 0.7,
+        "amber_dist": np.full(96, 5.5),
+        "cyan_dist": np.full(96, 6.2),
+        "collision_times": [1.0, 2.5],
+    }
+    wav_path = tmp_path / "mobius_test.wav"
+    cues = focus_pane_cues()
+    stats = synthesize_mobius_soundtrack(telemetry, 4.0, wav_path, pane_cues=cues[:2])
+    assert wav_path.is_file()
+    sr, pcm = wavfile.read(wav_path)
+    assert sr == RATE and pcm.shape == (4 * RATE, 2) and pcm.dtype == np.int16
+    assert -6.0 <= stats["peak_dbfs"] <= -2.0
+    assert -24.0 <= stats["rms_dbfs"] <= -13.0
+    assert stats["collision_count"] == 2 and stats["pane_cue_count"] == 2
+
+
+def test_pchip_projection_halation_and_focus_compositor():
+    sim_t = pchip_speed_ramp(360, 24.0, [(0.0, 0.0), (3.0, 3.0), (5.5, 4.0), (15.0, 14.5)])
+    assert sim_t.shape == (360,)
+    assert np.all(np.diff(sim_t) > 0.0)
+
+    px, py, depth, pan = project_world_to_screen((48.0, 2.3, 0.0), (48.0, 2.3, 6.0), (48.0, 2.3, 0.0), 30.0, 1920, 1080)
+    assert depth > 5.9 and abs(px - 960.0) < 1.0 and abs(py - 540.0) < 1.0 and abs(pan) < 0.01
+
+    img = np.zeros((108, 192, 3), dtype=np.uint8)
+    img[50:58, 92:100] = 255
+    glow = apply_cinema_halation(img)
+    assert glow.shape == img.shape and glow.dtype == np.uint8
+    assert int(glow[54, 80, 2]) > 0  # warm halation leaked horizontally outside bright box
+
+    main = np.full((1080, 1920, 3), 24, dtype=np.uint8)
+    insets = {
+        "twist": np.full((540, 960, 3), 90, dtype=np.uint8),
+        "clay": np.full((540, 960, 3), 130, dtype=np.uint8),
+    }
+    comp = compose_focus_frame(main, insets, frame_idx=96, n_frames=360, fps=24.0, amber_pan=-0.35, cyan_pan=0.45, sim_t=3.5, speed_mult=0.42)
+    assert comp.shape == (1080, 1920, 3) and comp.dtype == np.uint8
+    assert int(np.max(comp)) > 150 and int(np.min(comp)) < 30

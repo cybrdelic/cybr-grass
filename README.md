@@ -8,16 +8,20 @@ Extracted from `cybrvybe-first-light` into a clean, self-contained repository wi
 
 ## Animated Showcase Gallery
 
-### Cybernetic Fiber-Optic Möbius Strip — CybrVybe RT + DLSS 4.5 RR
+### Cybernetic Fiber-Optic Möbius Strip (V2) — CybrVybe RT + DLSS 4.5 RR + Sound & Motion Design
 
-`18,200` optical filaments (`17,200` fine + `1,000` hero relay spires with brushed champagne-gold ferrules) planted with area-preserving blue-noise Jacobian sampling across the full `4π` single-sided surface of a hovering, watertight anodized-titanium Möbius core (`5,120` verts / `10,240` tris, `0` boundary edges), plus a beveled floor levitation ring (`2,628,801` total vertices / `5,182,720` triangles). Singularity-free static 3D per-fiber frames prevent bowtie pinches across upside-down orientations. Rendered with 3-bounce hardware ray tracing + NVIDIA DLSS 4.5 Ray Reconstruction (`960×540 → 1920×1080`, `24 fps`, `360` master frames / `390` incl. preroll). Measured on GPU: `254.71 ms` avg (`3.93 fps`, p95 `472.96 ms`); `4π` coupled-wave bake: max arc-length error `2.14e-14`, core penetration `0.000 mm`, floor penetration `0.000 mm`, min tip height `120.0 mm`.
+`36,000` hair-fine cleaved smoked-quartz optical glass filaments (`34,000` fine `pages=1` + `2,000` hero relay spires `pages=2` with brushed champagne-gold ferrules) planted with area-preserving blue-noise Jacobian sampling across the full `4π` single-sided surface of a hovering, watertight CNC dual-rail anodized-titanium Möbius core with inlaid brushed copper edge rails (`6,400` verts / `12,800` tris, `0` boundary edges), inside a dark brutalist fluted-concrete gallery pavilion with open skylight oculus, recessed ceiling softboxes, multi-tiered stator plinth, and a 17-strip studio lighting dome (`2,749,057` verts / `5,347,488` tris). Driven by a `72 Hz` per-fiber 2nd-order elastic cantilever ODE solver (`arc_err = 2.35e-14`, core/floor pen `0.000 mm`, min tip `120.5 mm`, `9` detected `4π` wave collisions) with PCHIP speed ramping (`~0.36×` slow-motion collision).
 
-| **Möbius Reveal (`4π` Dual-Wave)** | **Twist Archway** |
+- **Rendering (`DLSS_RR`, `scale=0.75`, `4` bounces, `1920×1080`, `24 fps`):** primary orbit `278.44 ms` avg (`3.59 fps` GPU, p95 `573.77 ms`); `960×540` insets `twist 85.3 ms`, `macro 89.8 ms`, `floor 76.3 ms`, `clay 10.3 ms`.
+- **Sound & Motion Design:** `cybr_grass.sound` (48 kHz stereo modal titanium ring drone, spatialized amber/cyan voices, velocity-gated glass micro-grains, millisecond-locked collision thuds, editorial shutter foley, 8-tap gallery reverb; **`-18.1 LUFS`, `LRA 1.5 LU`, `-4.3 dBFS` true peak**) + `cybr_grass.motion_design` (LUT linear halation, anamorphic star glare, Codex `Breath-Focus` multi-aperture layout & live projected `4π` phase vernier ruler).
+
+| **V2 Cinema Master (`0.36×` Slow-Mo Collision)** | **V2 Editorial Cut (`Breath-Focus` Motion Design)** |
 |---|---|
-| ![Cybernetic fiber-optic Mobius strip reveal](media/cyber_mobius_reveal.gif) | ![Cybernetic fiber-optic Mobius twist archway](media/cyber_mobius_twist.gif) |
-| Counter-propagating amber-gold & cryo-cyan pulses traversing the full `4π` circuit | Helical transition through the `90°` twist neck with honed-basalt floor reflections |
+| ![Cybernetic fiber-optic Mobius strip V2 cinema master](media/cyber_mobius_reveal.gif) | ![Cybernetic fiber-optic Mobius V2 Breath-Focus editorial cut](media/cyber_mobius_twist.gif) |
+| End-emitting cleaved glass fibers, brutalist gallery skylight & optical halation | Synchronized sliding `24 px` camera apertures, clay topology & `4π` phase HUD |
 
-![Cybernetic Fiber-Optic Mobius RT+RR 6-panel contact sheet](media/cyber_mobius_contact_sheet.jpg)
+![Cybernetic Fiber-Optic Mobius V2 Cinema contact sheet](media/cyber_mobius_cinema_sheet.jpg)
+![Cybernetic Fiber-Optic Mobius V2 Breath-Focus contact sheet](media/cyber_mobius_contact_sheet.jpg)
 
 ---
 
@@ -89,6 +93,8 @@ Static renders produced directly by standalone CUDA + Python/NumPy/OpenCV (`1280
 | **Standalone CUDA Renderer & PBD** | [`cuda/`](cuda/) · [`tools/build_cuda.py`](tools/build_cuda.py) | `cybr_grass_sward`, `cybr_grass_crosswind`, `cybr_grass_shock`, `cybr_grass_fold` (analytic sunrise sky or optional HDR), 120 Hz `cybr_grass_pbd` Coulomb contact solver, and zero-dep `cybr_grass_camera`. |
 | **GLSL Foliage Shaders** | [`shaders/`](shaders/) | Clean grass/clover/wildflower Vulkan compute deformation (`deform.comp`, `culm.glsl`, `trefoil.glsl`, `corolla.glsl`, `lamina.glsl`, `fescue.glsl`, `cereal.glsl`) and ray-query shading pack. |
 | **Blender Macro Study** | [`python/cybr_grass/blender_macro.py`](python/cybr_grass/blender_macro.py) | Parameterized Blender 4.x Cycles folded-leaf & dew-droplet builder (safe to import without `bpy`; Nishita sky fallback). |
+| **Sound Engine** | [`python/cybr_grass/sound.py`](python/cybr_grass/sound.py) | Standalone 48 kHz physics-locked stereo synthesis & mastering (modal titanium drone, equal-power spatial panning, `resample_poly` transient alignment, velocity-gated glass grains, dual-contact shutter foley, 8-tap gallery reverb, optional drop-in WAV stems). |
+| **Motion Design & Optics** | [`python/cybr_grass/motion_design.py`](python/cybr_grass/motion_design.py) | Monotonic PCHIP speed ramping, exact pinhole 3D-to-screen projection, fast LUT pyramid linear-light optical halation & anamorphic glare, and Codex `Breath-Focus` multi-aperture editorial compositor with live projected `4π` vernier telemetry. |
 | **Optional CybrVybe Adapter** | [`integrations/cybrvybe/`](integrations/cybrvybe/) | Wire-compatible `.bin`/`.nodes` exporter and reference headless host build script. |
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for coordinate conventions, binary formats, and known limitations.
@@ -130,7 +136,7 @@ python examples/05_variation_showcase.py
 python integrations/cybrvybe/build_adapter.py
 python examples/06_cybrvybe_rt_rr_kino.py --mode master --upscaler rr --scale 0.50 --bounces 3
 python examples/09_cybernetic_fiber_optic_field.py --mode master --upscaler rr --scale 0.50 --bounces 3
-python examples/10_cybernetic_fiber_optic_mobius.py --mode master --upscaler rr --scale 0.50 --bounces 3
+python examples/10_cybernetic_fiber_optic_mobius.py --mode master --upscaler rr --scale 0.75 --bounces 4
 ```
 
 ### 4. CLI shortcuts

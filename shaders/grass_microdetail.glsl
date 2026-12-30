@@ -79,32 +79,66 @@ void applyBotanicalMicroDetail(HitSurface hit, vec3 V, inout SurfaceSample surf)
         float t = clamp(hit.uv.y - 20.0, 0.0, 1.0);
         float micro = cgNoise(vec2(hit.uv.x * 26.0, t * 92.0));
         float fadeC = 1.0 - smoothstep(4.0, 18.0, hit.t);
-        vec3 nC = safeNormalize(surf.normal + hit.bitangent * ((micro - 0.5) * 0.06 * fadeC), surf.normal);
+        vec3 nC = safeNormalize(surf.normal + hit.bitangent * ((micro - 0.5) * 0.04 * fadeC), surf.normal);
         if (dot(nC, hit.geomN) < 0.18) nC = safeNormalize(mix(hit.geomN, nC, 0.4), hit.geomN);
         if (dot(nC, V) < 0.08) nC = safeNormalize(mix(nC, V, 0.22), hit.geomN);
         surf.normal = nC;
+        surf.roughness = mix(0.06, 0.13, micro);
         if (matId == 4u) {
-            float band = smoothstep(0.76, 0.785, t) * (1.0 - smoothstep(0.865, 0.89, t));
-            surf.albedo = mix(surf.albedo, vec3(0.82, 0.66, 0.38), band);
-            surf.metallic = mix(surf.metallic, 0.92, band);
-            surf.roughness = mix(surf.roughness, 0.18, band);
+            float band = smoothstep(0.74, 0.765, t) * (1.0 - smoothstep(0.855, 0.88, t));
+            surf.albedo = mix(surf.albedo, vec3(0.84, 0.66, 0.36), band);
+            surf.metallic = mix(surf.metallic, 0.94, band);
+            surf.roughness = mix(surf.roughness, 0.16, band);
         }
-        float tipSmooth = smoothstep(0.85, 0.91, t);
-        surf.roughness = mix(surf.roughness, 0.08, tipSmooth);
+        float tipSmooth = smoothstep(0.82, 0.90, t);
+        surf.roughness = mix(surf.roughness, 0.03, tipSmooth);
         float cPulse = clamp(hit.color.a, 0.0, 2.5);
         if (cPulse > 0.002) {
-            surf.emissive += hit.color.rgb * (cPulse * cPulse * 3.8 * preExposureLMax());
+            surf.emissive += hit.color.rgb * (cPulse * cPulse * 5.2 * preExposureLMax());
         }
         return;
     }
     if (cyberTag == 42u) {
         if (matId == 2u) {
-            vec2 tileP = abs(fract((hit.pos.xz - vec2(48.0, 0.0)) / 0.80) - 0.5);
+            vec2 tileP = abs(fract((hit.pos.xz - vec2(48.0, 0.0)) / 0.90) - 0.5);
             float seamDist = 0.5 - max(tileP.x, tileP.y);
-            float seamFade = 1.0 - smoothstep(6.0, 20.0, hit.t);
-            float groove = (1.0 - smoothstep(0.004, 0.011, seamDist)) * seamFade;
-            surf.albedo *= mix(1.0, 0.45, groove);
+            float seamFade = 1.0 - smoothstep(6.0, 24.0, hit.t);
+            float groove = (1.0 - smoothstep(0.0035, 0.010, seamDist)) * seamFade;
+            float scuff = (cgNoise((hit.pos.xz - vec2(48.0, 0.0)) * 0.85) - 0.5) * 0.11;
+            surf.albedo *= mix(1.0, 0.42, groove);
+            surf.roughness = clamp(surf.roughness + scuff, 0.09, 0.48);
             surf.roughness = mix(surf.roughness, 0.58, groove);
+        } else if (matId == 5u) {
+            float brushU = dot(hit.pos, hit.tangent) * 18.0;
+            float brushV = dot(hit.pos, hit.bitangent) * 140.0;
+            float grain = cgNoise(vec2(brushU, brushV));
+            float fadeM = 1.0 - smoothstep(4.0, 18.0, hit.t);
+            vec3 nM = safeNormalize(surf.normal + hit.bitangent * ((grain - 0.5) * 0.045 * fadeM), surf.normal);
+            if (dot(nM, hit.geomN) < 0.25) nM = safeNormalize(mix(hit.geomN, nM, 0.5), hit.geomN);
+            surf.normal = nM;
+            surf.roughness = mix(0.15, 0.28, grain);
+            // Inlaid brushed copper/brass precision conductor edge rail where color.g < 0.5
+            float isCopper = 1.0 - smoothstep(0.35, 0.65, hit.color.g);
+            if (isCopper > 0.001) {
+                surf.albedo = mix(surf.albedo, vec3(0.78, 0.48, 0.24), isCopper);
+                surf.metallic = mix(surf.metallic, 0.94, isCopper);
+                surf.roughness = mix(surf.roughness, mix(0.13, 0.21, grain), isCopper);
+            }
+        } else if (matId == 6u) {
+            // Dark brutalist board-formed concrete / fluted basalt pavilion walls & coffered beams
+            float jointY = abs(fract(hit.pos.y / 0.75) - 0.5);
+            float seam = 1.0 - smoothstep(0.482, 0.495, jointY);
+            float flute = 0.5 + 0.5 * sin((hit.pos.x + hit.pos.z) * 28.0);
+            float mineral = cgNoise(vec2((hit.pos.x + hit.pos.z) * 2.2, hit.pos.y * 3.4));
+            float fadeW = 1.0 - smoothstep(8.0, 28.0, hit.t);
+            surf.albedo *= (0.86 + 0.28 * mineral) * (0.93 + 0.14 * flute) * mix(0.55, 1.0, 1.0 - seam * fadeW);
+            surf.roughness = clamp(mix(0.68, 0.84, mineral) + 0.08 * seam, 0.62, 0.92);
+        }
+        return;
+    }
+    if (cyberTag == 43u) {
+        if (matId == 7u) {
+            surf.emissive += vec3(0.42, 0.58, 0.78) * (0.24 * preExposureLMax());
         }
         return;
     }

@@ -11,7 +11,7 @@ float btaRadius(float u, float morph) {
 
 void shootSurface(uint i, uint local, Stalk b) {
     int pageCode = int(b.root.w + .5), pages = pageCode / 100;
-    int width = pages == 2 ? 12 : pages == 6 ? 18 : pages == 15 ? 30 : 54;
+    int width = pages == 1 ? 8 : pages == 2 ? 12 : pages == 6 ? 18 : pages == 15 ? 30 : 54;
     int rows = pages * 72 / width;
     int v = (pageCode % 100) * 72 + int(local);
     int idx = v % width, halfN = width / 2;
@@ -31,7 +31,7 @@ void shootSurface(uint i, uint local, Stalk b) {
     bool bubbletip = species == 7;
     bool snakelocks = species == 8;
     bool cyber = species == 9;
-    float splitT = (magnifica ? float(rows - 7) : cyber ? float(rows - 4) : float(rows - 6)) / float(rows - 1);
+    float splitT = (magnifica ? float(rows - 7) : cyber ? float(rows - 3) : float(rows - 6)) / float(rows - 1);
     float seam = (floor(seed * 19.) - 9.) / 21.;
     float crack = exp(-pow(abs((u - seam) * float(halfN - 1) * .54), 2.));
     float damaged = step(.54, age) * step(.5, seed);
@@ -90,24 +90,32 @@ void shootSurface(uint i, uint local, Stalk b) {
         float angle = float(idx) * 6.2831853 / float(width);
         vec3 radDir = cos(angle) * side + sin(angle) * face;
         if (cyber) {
-            // Precision carbon-clad optical filament with flared relay ferrule & glowing micro-lens tip.
-            float thetaCap = clamp((t - splitT) / (1. - splitT), 0., 1.) * 1.5707963;
-            float collarRing = (age > 0.5) ? (0.28 * exp(-pow((along - 0.87) / 0.032, 2.))) : 0.0;
-            float wShaft = w * (1.0 - 0.14 * along + collarRing);
-            float wRad = wShaft * max(.02, cos(thetaCap));
-            N = normalize(radDir * cos(thetaCap) + axis * sin(thetaCap));
-            p += radDir * wRad + axis * (wShaft * sin(thetaCap));
+            // Precision cleaved smoked-quartz optical fiber with micro-beveled end-face & physical coupling variance.
+            float capU = clamp((t - splitT) / max(1e-4, 1. - splitT), 0., 1.);
+            float collarRing = (age > 0.5) ? (0.28 * exp(-pow((along - 0.85) / 0.035, 2.))) : 0.0;
+            float wShaft = w * (1.0 - 0.08 * along + collarRing);
+            // Flat cleaved facet with a crisp 45-deg optical micro-bevel catching specular glints
+            float wRad = wShaft * mix(1.0, (capU < 0.55) ? mix(1.0, 0.84, capU / 0.55) : mix(0.84, 0.03, (capU - 0.55) / 0.45), step(0.001, capU));
+            float axOff = wShaft * 0.16 * smoothstep(0.0, 0.55, capU);
+            N = (capU < 0.001) ? radDir : ((capU < 0.55) ? normalize(mix(radDir, normalize(0.72 * radDir + 0.70 * axis), capU / 0.55)) : normalize(mix(normalize(0.72 * radDir + 0.70 * axis), axis, (capU - 0.55) / 0.45)));
+            p += radDir * wRad + axis * axOff;
             float pulseS = origin.w;
             float pulseMag = abs(pulseS);
-            float tipZone = smoothstep(splitT - 0.16, splitT + 0.02, t);
-            float shaftGlow = smoothstep(0.08, 0.92, along) * smoothstep(0.18, 0.95, pulseMag) * 0.34;
-            float pilotTip = (0.16 + 0.10 * seed) * tipZone;
-            float tipFlash = tipZone * (1.32 * pulseMag);
-            emitAmp = clamp(pilotTip + shaftGlow + tipFlash, 0.0, 2.2);
-            vec3 warmC = mix(vec3(1.00, 0.44, 0.06), vec3(1.00, 0.88, 0.58), clamp(tipZone * pulseMag, 0.0, 1.0));
-            vec3 coolC = mix(vec3(0.06, 0.68, 1.00), vec3(0.76, 0.96, 1.00), clamp(tipZone * pulseMag, 0.0, 1.0));
-            vec3 pilotC = mix(vec3(1.00, 0.72, 0.38), vec3(0.36, 0.78, 1.00), smoothstep(0.35, 0.65, seed));
-            float activeW = smoothstep(0.04, 0.28, pulseMag);
+            float coupling = (seed < 0.08) ? 0.12 : ((seed > 0.94) ? 1.38 : (0.68 + 0.48 * seed));
+            float tipZone = smoothstep(splitT - 0.04, splitT + 0.02, t);
+            float shaftGlow = smoothstep(0.08, 0.92, along) * smoothstep(0.22, 1.0, pulseMag) * 0.14 * coupling;
+            float pilotTip = (0.14 + 0.12 * seed) * tipZone * coupling;
+            float tipFlash = tipZone * (1.78 * pulseMag * coupling);
+            emitAmp = clamp(pilotTip + shaftGlow + tipFlash, 0.0, 2.45);
+            float kShift = fract(seed * 7.31);
+            vec3 warmLo = mix(vec3(1.00, 0.32, 0.04), vec3(1.00, 0.58, 0.16), kShift);
+            vec3 warmHi = mix(vec3(1.00, 0.84, 0.48), vec3(1.00, 0.95, 0.82), kShift);
+            vec3 coolLo = mix(vec3(0.04, 0.48, 1.00), vec3(0.12, 0.82, 1.00), kShift);
+            vec3 coolHi = mix(vec3(0.68, 0.93, 1.00), vec3(0.90, 0.98, 1.00), kShift);
+            vec3 warmC = mix(warmLo, warmHi, clamp(tipZone * pulseMag, 0.0, 1.0));
+            vec3 coolC = mix(coolLo, coolHi, clamp(tipZone * pulseMag, 0.0, 1.0));
+            vec3 pilotC = mix(vec3(1.00, 0.72, 0.38), vec3(0.32, 0.78, 1.00), smoothstep(0.35, 0.65, seed));
+            float activeW = smoothstep(0.04, 0.26, pulseMag);
             albedo = mix(pilotC, (pulseS >= 0.0) ? warmC : coolC, activeW);
             x = float(idx) / float(width);
             y = 20.0 + t;

@@ -387,29 +387,44 @@ void configureCyberMaterials(Scene& scene, const std::string& texDirStr) {
         }
         scene.addMaterial(std::move(m));
     }
-    // 3: Sleek dark obsidian-carbon optical filament (tag 41)
+    // 3: Glossy smoked-quartz optical glass filament (tag 41)
     {
-        MaterialEntry m = materials::makeClearcoat("CyberFiber", {0.026f, 0.030f, 0.040f}, 0.26f, 0.62f, 0.08f);
-        m.gpu.metallic = 0.34f;
+        MaterialEntry m = materials::makeClearcoat("CyberFiber", {0.016f, 0.020f, 0.028f}, 0.09f, 0.95f, 0.035f);
+        m.gpu.metallic = 0.12f;
+        m.gpu.ior = 1.52f;
+        m.gpu.gltfAuthored = 41u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+    // 4: Taller hero relay conductor w/ brushed champagne-gold ferrule band (tag 41)
+    {
+        MaterialEntry m = materials::makeClearcoat("CyberHeroRelay", {0.024f, 0.028f, 0.038f}, 0.10f, 0.90f, 0.04f);
+        m.gpu.metallic = 0.22f;
         m.gpu.ior = 1.54f;
         m.gpu.gltfAuthored = 41u << 8u;
         m.gpu.surfaceFlags |= kMatSfvColMasks;
         scene.addMaterial(std::move(m));
     }
-    // 4: Taller hero relay conductor w/ brushed champagne-gold collar band (tag 41)
+    // 5: CNC anodized-titanium dual-rail Mobius core & stator plinth (tag 42)
     {
-        MaterialEntry m = materials::makeClearcoat("CyberHeroRelay", {0.042f, 0.046f, 0.058f}, 0.22f, 0.55f, 0.07f);
-        m.gpu.metallic = 0.56f;
-        m.gpu.ior = 1.56f;
-        m.gpu.gltfAuthored = 41u << 8u;
+        MaterialEntry m = materials::makeMetal("CyberPlinthTrim", {0.11f, 0.12f, 0.138f}, 0.20f, ProceduralMaterialType::None, 1.0f, 0.45f);
+        m.gpu.metallic = 0.88f;
+        m.gpu.gltfAuthored = 42u << 8u;
         m.gpu.surfaceFlags |= kMatSfvColMasks;
         scene.addMaterial(std::move(m));
     }
-    // 5: Machined anodized-titanium circular containment collar & stage rim (tag 42)
+    // 6: Dark brutalist board-formed concrete / fluted basalt gallery pavilion (tag 42)
     {
-        MaterialEntry m = materials::makeMetal("CyberPlinthTrim", {0.085f, 0.092f, 0.108f}, 0.20f, ProceduralMaterialType::None, 1.0f, 0.45f);
-        m.gpu.metallic = 0.84f;
+        MaterialEntry m = materials::makeMatte("GalleryConcrete", {0.045f, 0.050f, 0.060f}, 0.78f);
+        m.gpu.metallic = 0.04f;
         m.gpu.gltfAuthored = 42u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+    // 7: Recessed architectural ceiling softbox diffuser troughs (tag 43)
+    {
+        MaterialEntry m = materials::makeMatte("GallerySoftbox", {0.72f, 0.82f, 0.95f}, 0.35f);
+        m.gpu.gltfAuthored = 43u << 8u;
         m.gpu.surfaceFlags |= kMatSfvColMasks;
         scene.addMaterial(std::move(m));
     }
@@ -790,7 +805,8 @@ int main(int argc, char** argv) {
         const int key = opt.directFrame ? static_cast<int>(std::lround(time)) : static_cast<int>(std::lround(time * 60.0f));
         readFrame(field, key, cropFrame);
         if (isMobius && !opt.clay) {
-            updateMobiusLights(sc, time / 24.0f);
+            const f32 simTime = (unused > 0.0f) ? unused : (time / 24.0f);
+            updateMobiusLights(sc, simTime);
         } else if (isCyber && !opt.clay) {
             updateCyberLights(sc, time / 24.0f);
         }
