@@ -252,21 +252,21 @@ void configureAbyssalMaterials(Scene& scene) {
     scene.addMaterial(materials::makeMatte("AbyssBasalt", {0.03f, 0.05f, 0.08f}, 0.60f));
     // 1: Dew / bubble glass
     scene.addMaterial(materials::makeGlass("AbyssBubble", {0.85f, 0.96f, 1.0f}, 0.02f, 1.333f));
-    // 2: Craggy coral / volcanic reef rock
+    // 2: Matte porous sunlit coral-reef limestone rock (NO clearcoat / oily plastic reflections)
     {
-        MaterialEntry m = materials::makeClearcoat("ReefRock", {1.0f, 1.0f, 1.0f}, 0.56f, 0.22f, 0.28f);
+        MaterialEntry m = materials::makeMatte("ReefRock", {1.0f, 1.0f, 1.0f}, 0.88f);
         m.gpu.ior = 1.48f;
         m.gpu.surfaceFlags |= kMatSfMacroBreakup;
         scene.addMaterial(std::move(m));
     }
-    // 3: Heteractis magnifica soft finger tentacles
-    addBio("MagnificaTentacles", 0.20f, 0.45f, 0.14f, 0.15f, 0.58f);
-    // 4: Anemonia snakelocks sinuous tentacles
-    addBio("SnakelocksTentacles", 0.20f, 0.40f, 0.16f, 0.12f, 0.52f);
-    // 5: Smooth plump muscular anemone columns & folded oral mantle
-    addBio("AnemoneColumns", 0.26f, 0.38f, 0.20f, 0.28f, 0.38f);
+    // 3: Heteractis magnifica soft translucent finger tentacles
+    addBio("MagnificaTentacles", 0.26f, 0.12f, 0.28f, 0.24f, 0.74f);
+    // 4: Anemonia viridis snakelocks sinuous tentacles
+    addBio("SnakelocksTentacles", 0.24f, 0.14f, 0.26f, 0.18f, 0.68f);
+    // 5: Crumpled velvety muscular anemone columns & folded oral mantle
+    addBio("AnemoneColumns", 0.48f, 0.06f, 0.38f, 0.42f, 0.44f);
     // 6: Entacmaea quadricolor true ampulla/globe bubble-tip tentacles
-    addBio("BubbleTipTentacles", 0.18f, 0.55f, 0.12f, 0.18f, 0.62f);
+    addBio("BubbleTipTentacles", 0.24f, 0.18f, 0.24f, 0.22f, 0.72f);
 }
 
 void addAbyssalReefLights(Scene& scene) {
@@ -278,10 +278,10 @@ void addAbyssalReefLights(Scene& scene) {
         dl.spotParams = glm::vec4(0.0f, 22.0f, 0.0f, 0.0f);
         scene.dynamicLights().push_back(dl);
     };
-    addPoint({48.0f, 3.60f, 0.0f}, 0.90f, {0.22f, 0.76f, 1.00f}, 55000.0f);  // Overhead turquoise-cyan water scatter
-    addPoint({46.5f, 2.15f, 2.10f}, 0.55f, {1.00f, 0.94f, 0.88f}, 48000.0f); // Off-axis warm-white underwater dive strobe
-    addPoint({50.2f, 1.90f, -1.60f}, 0.65f, {0.35f, 0.85f, 1.00f}, 36000.0f);// Soft reef rim light
-    addPoint({47.8f, 0.95f, 1.45f}, 0.50f, {0.92f, 0.76f, 0.72f}, 18000.0f); // Subtle underside reef bounce
+    addPoint({48.0f, 4.20f, 0.0f}, 1.40f, {0.38f, 0.82f, 1.00f}, 72000.0f);  // Broad sunlit overhead water-column skylight
+    addPoint({46.2f, 2.35f, 2.25f}, 0.75f, {1.00f, 0.96f, 0.90f}, 42000.0f); // Off-axis warm-white underwater dive strobe
+    addPoint({50.0f, 2.10f, 1.65f}, 0.85f, {0.92f, 0.95f, 0.98f}, 32000.0f); // Secondary sunlit reef bounce
+    addPoint({46.5f, 1.40f, -2.60f}, 1.00f, {0.16f, 0.66f, 1.00f}, 38000.0f);// Deep blue drop-off rim
 }
 
 } // namespace
@@ -412,7 +412,7 @@ int main(int argc, char** argv) {
     env.envMapAutoPeakDir = false;
     env.fogDensity = (isAbyssal && !opt.clay) ? 0.0060f : 0.0f;
     env.fogHeightFalloff = isAbyssal ? 0.045f : 0.055f;
-    env.godRayStrength = isAbyssal ? 0.92f : 0.65f;
+    env.godRayStrength = isAbyssal ? 0.85f : 0.65f;
     env.hgG = 0.72f;
     if (!opt.hdriPath.empty()) {
         env.envMapPath = std::filesystem::absolute(opt.hdriPath).string();
@@ -433,7 +433,7 @@ int main(int argc, char** argv) {
     settings.fireParticlesEnabled = false;
     settings.volumetricEnabled = isAbyssal && !opt.clay;
     settings.bloomEnabled = isAbyssal && !opt.clay;
-    settings.bloomStrength = isAbyssal ? 0.014f : 0.014f;
+    settings.bloomStrength = isAbyssal ? 0.008f : 0.014f;
     settings.dispersionEnabled = true;
     settings.restirDIEnabled = true;
     settings.radianceCacheEnabled = true;
@@ -445,10 +445,10 @@ int main(int argc, char** argv) {
     settings.motionBlurEnabled = !opt.clay;
     settings.motionBlurStrength = 0.14f;
     settings.colorGradingEnabled = !opt.clay;
-    settings.colorTemperature = isAbyssal ? -0.06f : (isPrism ? -0.04f : 0.05f);
+    settings.colorTemperature = isAbyssal ? -0.02f : (isPrism ? -0.04f : 0.05f);
     settings.colorTint = 0.0f;
-    settings.colorContrast = isAbyssal ? 1.08f : (isPrism ? 1.18f : 1.06f);
-    settings.colorSaturation = isAbyssal ? 1.12f : (isPrism ? 1.28f : 1.10f);
+    settings.colorContrast = isAbyssal ? 1.06f : (isPrism ? 1.18f : 1.06f);
+    settings.colorSaturation = isAbyssal ? 1.08f : (isPrism ? 1.28f : 1.10f);
     settings.sharpenStrength = isPrism ? 0.26f : 0.22f;
     settings.maxBounces = maxBounces;
     settings.atrousPasses = (opt.upscaler == UpscalerMode::DLSS_RR) ? 0u : 4u;

@@ -1,11 +1,12 @@
 // Closed perimeter, continuous collar and wrapped sheath. All lengths in mm.
 // Each 72-vertex dispatch page maps to part of a longitudinal chart.
 float btaRadius(float u, float morph) {
-    float bulbPos = mix(.96, .62, morph);
-    float bulb = exp(-pow((u - bulbPos) / mix(.30, .145, morph), 2.));
+    float bulbPos = mix(.88, .62, morph);
+    float bulbSigma = mix(.30, .145, morph);
+    float bulb = exp(-pow((u - bulbPos) / bulbSigma, 2.));
     float neck = morph * exp(-pow((u - .84) / .068, 2.));
     float knob = morph * exp(-pow((u - 1.0) / .092, 2.));
-    return mix(.56, .52, u) + mix(1.18, 1.18, morph) * bulb - .32 * neck + .42 * knob;
+    return mix(.56, .52, u) + 1.08 * bulb - .32 * neck + .36 * knob;
 }
 
 void shootSurface(uint i, uint local, Stalk b) {
@@ -29,7 +30,7 @@ void shootSurface(uint i, uint local, Stalk b) {
     bool magnifica = species == 6;
     bool bubbletip = species == 7;
     bool snakelocks = species == 8;
-    bool mote = species == 9;
+    float splitT = (magnifica ? float(rows - 7) : float(rows - 6)) / float(rows - 1);
     float seam = (floor(seed * 19.) - 9.) / 21.;
     float crack = exp(-pow(abs((u - seam) * float(halfN - 1) * .54), 2.));
     float damaged = step(.54, age) * step(.5, seed);
@@ -37,9 +38,7 @@ void shootSurface(uint i, uint local, Stalk b) {
     float along = t - split * pow(t, 4.);
     if (ear) along = age;
     if (shaft) along = t;
-    if (magnifica) along = min(1., t / .826087);
-    if (bubbletip || snakelocks) along = min(1., t / .869565);
-    if (mote) along = 0.;
+    if (magnifica || bubbletip || snakelocks) along = min(1., t / splitT);
 
     uint offset = uint(b.root.x + .5);
     RodPoints rods = RodPoints(pc.frameAddr);
@@ -72,51 +71,41 @@ void shootSurface(uint i, uint local, Stalk b) {
     vec3 albedo = b.habit.rgb;
     float y = t;
 
-    if (ear || shaft || magnifica || bubbletip || snakelocks || mote) {
+    if (ear || shaft || magnifica || bubbletip || snakelocks) {
         float angle = float(idx) * 6.2831853 / float(width);
         vec3 radDir = cos(angle) * side + sin(angle) * face;
         if (magnifica) {
-            // H. magnifica uniform finger tentacle with exact 5-row 1:1 hemispherical dome (rows 19..23).
-            float thetaCap = clamp((t - .826087) / .173913, 0., 1.) * 1.5707963;
-            float wShaft = w * (1. + .08 * smoothstep(.50, 1., along));
+            // H. magnifica soft uniform finger tentacle with resolution-independent 1:1 hemispherical dome.
+            float thetaCap = clamp((t - splitT) / (1. - splitT), 0., 1.) * 1.5707963;
+            float wShaft = w * (1. + .06 * smoothstep(.50, 1., along));
             float wRad = wShaft * max(.02, cos(thetaCap));
             N = normalize(radDir * cos(thetaCap) + axis * sin(thetaCap));
             p += radDir * wRad + axis * (wShaft * sin(thetaCap));
             x = float(idx) / float(width);
             y = 8. + t;
         } else if (bubbletip) {
-            // E. quadricolor ampulla/bottle (morph=1) or globe (morph=0.35) with exact 4-row 1:1 dome (rows 20..23).
+            // E. quadricolor ampulla/bottle (morph~1) or plump globe (morph~0.25) with 1:1 spherical dome.
             float morph = clamp(age, 0., 1.);
             float rBase = max(.32, btaRadius(along, morph));
             float drdu = (btaRadius(min(1., along + .015), morph) - btaRadius(max(0., along - .015), morph)) / .03;
-            float thetaCap = clamp((t - .869565) / .130435, 0., 1.) * 1.5707963;
+            float thetaCap = clamp((t - splitT) / (1. - splitT), 0., 1.) * 1.5707963;
             float wEnd = w * rBase;
             float wRad = wEnd * max(.02, cos(thetaCap));
             vec3 bodyN = normalize(radDir - clamp(drdu * .06, -.65, .65) * axis);
             vec3 capN = normalize(radDir * cos(thetaCap) + axis * sin(thetaCap));
-            N = normalize(mix(bodyN, capN, smoothstep(.85, .89, t)));
+            N = normalize(mix(bodyN, capN, smoothstep(splitT - .02, splitT + .02, t)));
             p += radDir * wRad + axis * (wEnd * sin(thetaCap));
             x = float(idx) / float(width);
             y = 10. + t;
         } else if (snakelocks) {
-            // Anemonia sulcata long sinuous tapering tentacle with exact 4-row 1:1 hemisphere dome (rows 20..23).
-            float thetaCap = clamp((t - .869565) / .130435, 0., 1.) * 1.5707963;
-            float wEnd = w * (1. - .56 * along);
+            // Anemonia viridis sinuous tapering tentacle with 1:1 hemispherical dome.
+            float thetaCap = clamp((t - splitT) / (1. - splitT), 0., 1.) * 1.5707963;
+            float wEnd = w * (1. - .52 * along);
             float wRad = wEnd * max(.02, cos(thetaCap));
             N = normalize(radDir * cos(thetaCap) + axis * sin(thetaCap));
             p += radDir * wRad + axis * (wEnd * sin(thetaCap));
             x = float(idx) / float(width);
             y = 12. + t;
-        } else if (mote) {
-            // Outward-wound irregular 3D marine snow micro-flake centered at rods.p[offset].xyz.
-            float phi = (1. - t) * 3.1415926;
-            float rSph = max(.02, sin(phi));
-            float lump = .76 + .30 * sin(angle * 3. + seed * 19.) * sin(phi * 2. + az);
-            vec3 dir = vec3(cos(angle) * rSph, cos(phi), sin(angle) * rSph);
-            N = normalize(dir);
-            p = rods.p[offset].xyz + dir * (w * lump);
-            x = float(idx) / float(width);
-            y = 14. + t;
         } else {
             if (ear) {
                 vec3 L = normalize(axis + radial * (.29 + .42 * t + .16 * seed));

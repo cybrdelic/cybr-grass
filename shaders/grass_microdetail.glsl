@@ -28,17 +28,16 @@ float cgCausticLayer(vec2 p, float tm) {
 }
 
 vec3 cgSurfaceCaustics(vec3 worldPos, vec3 N, vec3 sunDir, float tm) {
-    float sunFace = smoothstep(0.06, 0.78, dot(N, sunDir));
+    float sunFace = smoothstep(0.22, 0.82, dot(N, sunDir));
     float depthMask = smoothstep(-0.95, 1.15, worldPos.y);
     if (sunFace * depthMask <= 1e-4) return vec3(0.0);
     vec2 proj = worldPos.xz - worldPos.y * (sunDir.xz / max(0.35, sunDir.y));
-    vec2 p1 = proj * 1.55;
-    vec2 p2 = proj * 2.85 + vec2(4.2, -3.1);
-    float cR = 0.68 * cgCausticLayer(p1 + vec2(0.022, 0.0), tm) + 0.42 * cgCausticLayer(p2 + vec2(0.022, 0.0), -tm * 0.85);
-    float cG = 0.68 * cgCausticLayer(p1, tm)                    + 0.42 * cgCausticLayer(p2, -tm * 0.85);
-    float cB = 0.68 * cgCausticLayer(p1 - vec2(0.022, 0.0), tm) + 0.42 * cgCausticLayer(p2 - vec2(0.022, 0.0), -tm * 0.85);
-    vec3 rgb = vec3(cR * 0.58, cG * 0.96, cB * 1.12);
-    return rgb * (sunFace * depthMask);
+    vec2 p1 = proj * 2.35;
+    vec2 p2 = proj * 3.95 + vec2(4.2, -3.1);
+    float cR = 0.65 * cgCausticLayer(p1 + vec2(0.0025, 0.0), tm) + 0.40 * cgCausticLayer(p2 + vec2(0.0025, 0.0), -tm * 0.85);
+    float cG = 0.65 * cgCausticLayer(p1, tm)                     + 0.40 * cgCausticLayer(p2, -tm * 0.85);
+    float cB = 0.65 * cgCausticLayer(p1 - vec2(0.0025, 0.0), tm) + 0.40 * cgCausticLayer(p2 - vec2(0.0025, 0.0), -tm * 0.85);
+    return vec3(cR * 0.76, cG * 0.96, cB * 1.00) * (sunFace * depthMask);
 }
 
 void applyBotanicalMicroDetail(HitSurface hit, vec3 V, inout SurfaceSample surf) {
@@ -58,118 +57,117 @@ void applyBotanicalMicroDetail(HitSurface hit, vec3 V, inout SurfaceSample surf)
         float bioWave = smoothstep(0.28, 0.98, wave1 * 0.65 + wave2 * 0.35);
 
         vec3 sunDirA = safeNormalize(uSettings.sunDirIntensity.xyz, vec3(0.25, 0.90, 0.35));
-        bool isMote = (matId == 4u && hit.uv.y >= 13.5);
         vec3 nA = surf.normal;
-        vec3 albA = vec3(0.015, 0.028, 0.052);
+        vec3 albA = vec3(0.14, 0.13, 0.10);
         vec3 emA = vec3(0.0);
         float roughA = surf.roughness;
 
         if (matId == 2u) {
-            // Craggy coral / volcanic reef rock mottled with encrusting coralline algae & calcareous flecks.
-            vec2 q = vec2(hit.pos.x - 48.0, hit.pos.z) * 42.0 + hit.pos.y * 29.0;
-            float grain = cgNoise(q * 2.1);
-            float grain2 = cgNoise(q * 2.1 + vec2(8.7, 5.3));
-            float patchA = cgNoise(q * 0.42 + grain * 0.30);
-            float patchB = cgNoise(q * 0.28 + vec2(14.3, -6.1));
-            float fleck = smoothstep(0.76, 0.94, cgNoise(q * 3.8 + grain2 * 0.4));
-            vec3 baseRock = vec3(0.025, 0.032, 0.044) * (0.62 + 0.78 * grain);
-            vec3 coralline = vec3(0.085, 0.022, 0.034);
-            vec3 reefOlive = vec3(0.032, 0.052, 0.028);
-            albA = mix(baseRock, coralline, smoothstep(0.54, 0.80, patchA) * 0.68);
-            albA = mix(albA, reefOlive, smoothstep(0.56, 0.82, patchB) * 0.55);
-            albA = mix(albA, vec3(0.11, 0.11, 0.10), fleck * 0.38);
-            vec3 bumpA = vec3(grain - 0.5, grain2 - 0.5, (patchA - 0.5) * 0.6) * (0.68 * fadeA);
+            // Matte porous sunlit coral-reef limestone rock mottled with coralline algae & olive moss.
+            vec2 q = vec2(hit.pos.x - 48.0, hit.pos.z) * 34.0 + hit.pos.y * 23.0;
+            float grain = cgNoise(q * 2.2);
+            float grain2 = cgNoise(q * 2.2 + vec2(9.1, 4.7));
+            float pits = smoothstep(0.25, 0.75, cgNoise(q * 5.8 + vec2(3.3, 7.9)));
+            float patchA = cgNoise(q * 0.38 + grain * 0.25);
+            float patchB = cgNoise(q * 0.26 + vec2(14.3, -6.1));
+            float grit = smoothstep(0.72, 0.94, cgNoise(q * 4.4 + grain2 * 0.35));
+            vec3 limestone = mix(vec3(0.16, 0.145, 0.112), vec3(0.29, 0.255, 0.195), grain);
+            limestone *= 0.64 + 0.42 * pits;
+            vec3 coralline = vec3(0.23, 0.072, 0.095) * (0.74 + 0.38 * pits);
+            vec3 reefOlive = vec3(0.105, 0.135, 0.062) * (0.72 + 0.40 * grain2);
+            albA = mix(limestone, coralline, smoothstep(0.50, 0.78, patchA) * 0.62);
+            albA = mix(albA, reefOlive, smoothstep(0.52, 0.80, patchB) * 0.56);
+            albA = mix(albA, vec3(0.36, 0.325, 0.26), grit * 0.40);
+            vec3 bumpA = vec3(grain - 0.5, (pits - 0.5) * 0.80, grain2 - 0.5) * (0.58 * fadeA);
             nA = safeNormalize(nA + bumpA, nA);
-            roughA = clamp(0.46 + 0.30 * grain, 0.36, 0.84);
+            roughA = clamp(0.82 + 0.14 * grain, 0.78, 0.97);
             emA = vec3(0.0);
         } else if (matId == 3u) {
-            // H. magnifica soft finger tentacles (species == 6, uv.y in [8, 9]).
+            // H. magnifica soft translucent finger tentacles (species == 6, uv.y in [8, 9]).
             float t = clamp(hit.uv.y - 8.0, 0.0, 1.0);
             vec3 baseCol = max(vec3(0.04), hit.color.rgb);
-            float rings = 0.92 + 0.12 * sin(t * 64.0 + hit.color.a * 18.0);
-            float cell = cgNoise(vec2(hit.uv.x * 24.0, t * 28.0));
-            albA = baseCol * mix(0.24, 1.05, smoothstep(0.0, 0.72, t)) * rings * (0.90 + 0.20 * cell);
-            nA = safeNormalize(nA + hit.bitangent * ((cell - 0.5) * 0.10 * fadeA), nA);
-            roughA = 0.18;
-            float tipCap = smoothstep(0.76, 0.96, t);
-            vec3 tipCol = mix(vec3(1.00, 0.90, 0.62), vec3(0.46, 1.00, 0.90), clamp(baseCol.b * 1.1 + baseCol.g * 0.45 - baseCol.r * 0.45, 0.0, 1.0));
-            albA = mix(albA, tipCol * 0.72, tipCap * 0.55);
-            emA = tipCol * (tipCap * (0.28 + 0.22 * bioWave) * bioScale);
+            float rings = 0.97 + 0.04 * sin(t * 58.0 + hit.color.a * 18.0);
+            float cell = cgNoise(vec2(hit.uv.x * 26.0, t * 32.0));
+            albA = mix(vec3(0.09, 0.072, 0.052), baseCol, smoothstep(0.05, 0.62, t)) * rings * (0.92 + 0.16 * cell);
+            nA = safeNormalize(nA + hit.bitangent * ((cell - 0.5) * 0.07 * fadeA), nA);
+            roughA = 0.30;
+            float tipCap = smoothstep(0.80, 0.97, t);
+            vec3 tipCol = mix(vec3(0.88, 0.80, 0.56), vec3(0.74, 0.82, 0.68), clamp(baseCol.b * 1.4 + baseCol.g * 0.5 - baseCol.r * 0.8, 0.0, 1.0));
+            albA = mix(albA, tipCol, tipCap * 0.52);
+            emA = tipCol * (tipCap * 0.028 * bioScale);
         } else if (matId == 4u) {
-            if (isMote) {
-                // Translucent sunlit 3D marine snow micro-flake drifting through water column.
-                albA = vec3(0.58, 0.82, 0.94);
-                roughA = 0.32;
-                float shimmer = 0.55 + 0.45 * sin(uSettings.time * 2.4 + hit.color.a * 19.0);
-                emA = vec3(0.24, 0.66, 0.88) * (0.14 * shimmer * bioScale);
-            } else {
-                // Anemonia snakelocks tentacles (species == 8, uv.y in [12, 13]): translucent jade -> violet tips.
-                float t = clamp(hit.uv.y - 12.0, 0.0, 1.0);
-                float stria = cgNoise(vec2(18.0 * hit.uv.x, 16.0 * t));
-                vec3 jade = mix(vec3(0.035, 0.075, 0.062), vec3(0.12, 0.22, 0.16), smoothstep(0.08, 0.75, t));
-                vec3 violetTip = vec3(0.76, 0.18, 0.95);
-                albA = mix(jade, violetTip * 0.78, smoothstep(0.66, 0.96, t)) * (0.88 + 0.22 * stria);
-                roughA = 0.18;
-                float glowMask = smoothstep(0.72, 0.99, t);
-                emA = vec3(0.78, 0.16, 1.00) * (glowMask * (0.34 + 0.24 * bioWave) * bioScale);
-            }
+            // Anemonia viridis snakelocks tentacles (species == 8, uv.y in [12, 13]): olive-grey -> lilac tips.
+            float t = clamp(hit.uv.y - 12.0, 0.0, 1.0);
+            float stria = cgNoise(vec2(18.0 * hit.uv.x, 16.0 * t));
+            vec3 olive = mix(vec3(0.07, 0.09, 0.058), vec3(0.19, 0.24, 0.15), smoothstep(0.08, 0.72, t));
+            vec3 lilac = vec3(0.46, 0.24, 0.62);
+            albA = mix(olive, lilac, smoothstep(0.74, 0.96, t)) * (0.88 + 0.22 * stria);
+            roughA = 0.28;
+            emA = vec3(0.48, 0.22, 0.66) * (smoothstep(0.80, 0.98, t) * 0.035 * bioScale);
         } else if (matId == 5u) {
-            // Smooth plump muscular anemone columns (uv.y in [18, 19)) & folded oral mantle (uv.y in [19, 20)).
+            // Crumpled velvety muscular anemone columns (uv.y in [18, 19)) & shadowed oral disc (uv.y in [19, 20)).
             vec3 colTint = max(vec3(0.06), hit.color.rgb);
             if (hit.uv.y >= 19.0) {
-                float radial = 0.75 + 0.25 * cos(hit.uv.x * 6.283185 * 24.0);
-                albA = colTint * (0.18 * radial);
-                roughA = 0.24;
-                emA = colTint * (0.04 * bioScale);
+                float radial = 0.70 + 0.30 * cos(hit.uv.x * 6.283185 * 30.0);
+                albA = colTint * (0.085 * radial);
+                roughA = 0.62;
+                emA = vec3(0.0);
             } else {
                 float t = clamp(hit.uv.y - 18.0, 0.0, 1.0);
-                float crease = 0.90 + 0.14 * sin(t * 72.0 + cgNoise(vec2(hit.uv.x * 16.0, t * 8.0)) * 3.0);
-                float verruca = smoothstep(0.74, 0.93, cgNoise(vec2(hit.uv.x * 38.0, t * 28.0))) * smoothstep(0.55, 0.92, t);
-                albA = colTint * mix(0.42, 0.95, smoothstep(0.05, 0.85, t)) * crease;
-                albA = mix(albA, colTint * 0.55 + vec3(0.18, 0.14, 0.16), verruca * 0.35);
-                float micro = cgNoise(vec2(hit.uv.x * 28.0, t * 22.0));
+                float crease = 0.96 + 0.04 * sin(t * 22.0 + cgNoise(vec2(hit.uv.x * 12.0, t * 6.0)) * 3.0);
+                float pleat = 0.84 + 0.22 * cos(hit.uv.x * 6.283185 * 14.0 + cgNoise(vec2(hit.uv.x * 8.0, t * 5.0)) * 1.8);
+                float verruca = smoothstep(0.74, 0.94, cgNoise(vec2(hit.uv.x * 42.0, t * 30.0))) * smoothstep(0.48, 0.92, t);
+                albA = colTint * mix(0.62, 1.06, smoothstep(0.05, 0.88, t)) * crease * pleat;
+                albA = mix(albA, colTint * 0.62 + vec3(0.18, 0.08, 0.12), verruca * 0.26);
+                float micro = cgNoise(vec2(hit.uv.x * 32.0, t * 24.0));
                 nA = safeNormalize(nA + hit.bitangent * (((micro - 0.5) * 0.14 + verruca * 0.12) * fadeA), nA);
-                roughA = 0.36;
-                emA = colTint * (0.025 * bioScale);
+                roughA = 0.56;
+                emA = vec3(0.0);
             }
         } else if (matId == 6u) {
-            // E. quadricolor true bubble-tip tentacles (species == 7, uv.y in [10, 11]) with speckled striations.
+            // E. quadricolor true bubble-tip tentacles (species == 7, uv.y in [10, 11]), photo-matched tissue.
             float t = clamp(hit.uv.y - 10.0, 0.0, 1.0);
             float u = hit.uv.x;
-            float radStripes = pow(0.5 + 0.5 * cos(u * 6.283185 * 30.0 + cgNoise(vec2(u * 14.0, t * 18.0)) * 2.2), 2.5);
-            float cellDots = smoothstep(0.28, 0.78, cgNoise(vec2(u * 52.0, t * 62.0)));
-            float striation = radStripes * (0.45 + 0.55 * cellDots) * smoothstep(0.18, 0.55, t) * (1.0 - smoothstep(0.88, 0.98, t));
+            float wobble = cgNoise(vec2(u * 14.0, t * 18.0)) * 2.0;
+            float pores = smoothstep(0.28, 0.72, cgNoise(vec2(u * 78.0, t * 92.0)));
+            float fineBead = smoothstep(0.48, 0.80, 0.5 + 0.5 * sin(t * 155.0 + wobble * 1.5))
+                           * smoothstep(0.38, 0.74, cgNoise(vec2(u * 72.0, t * 120.0)));
+            float dotChain = pow(0.5 + 0.5 * cos(u * 6.283185 * 44.0 + wobble), 3.0) * fineBead;
+            float radStripes = pow(0.5 + 0.5 * cos(u * 6.283185 * 30.0 + wobble), 2.2);
+            float striation = radStripes * (0.48 + 0.52 * pores) * smoothstep(0.16, 0.52, t) * (1.0 - smoothstep(0.86, 0.96, t));
             if (hit.color.g > hit.color.r && hit.color.g > hit.color.b) {
-                // Emerald-Tip speckled BTA (bta_bulb.jpg): smoky plum-brown bulb + neon green speckled knob.
-                vec3 bulbBody = vec3(0.065, 0.045, 0.068) + vec3(0.52, 0.56, 0.68) * (striation * 0.65);
-                vec3 greenTip = vec3(0.12, 0.88, 0.24) * (0.48 + 0.52 * cellDots);
-                float tipMask = smoothstep(0.66, 0.90, t);
-                albA = mix(bulbBody, greenTip, tipMask);
-                emA = vec3(0.10, 0.92, 0.24) * (tipMask * (0.35 + 0.65 * cellDots) * 0.42 * (0.75 + 0.25 * bioWave) * bioScale);
+                // Emerald-Tip ampulla BTA (bta_bulb.jpg): smoky olive-brown bulb + fine pearly dot chains + emerald reticulated tip.
+                vec3 bulbBody = vec3(0.088, 0.056, 0.054) + vec3(0.56, 0.52, 0.64) * (dotChain * smoothstep(0.12, 0.48, t) * 1.05);
+                vec3 greenTip = vec3(0.075, 0.46, 0.105) * (0.38 + 0.62 * pores);
+                float tipMask = smoothstep(0.68, 0.88, t);
+                vec3 colOut = mix(bulbBody, greenTip, tipMask);
+                float amberDot = smoothstep(0.968, 0.998, t);
+                albA = mix(colOut, vec3(0.44, 0.22, 0.07), amberDot * 0.70);
+                emA = vec3(0.09, 0.62, 0.14) * (tipMask * (0.38 + 0.62 * pores) * 0.052 * bioScale);
+                roughA = 0.28;
             } else if (hit.color.r > 0.80 && hit.color.g < 0.25 && hit.color.b < 0.25) {
-                // Rose-Crimson globe BTA (bta_red.jpg): velvety ruby-scarlet balloons + subtle dimple.
-                vec3 baseC = vec3(0.24, 0.02, 0.03);
-                vec3 balloon = vec3(0.86, 0.08, 0.09) * (0.72 + 0.28 * cellDots);
-                float inflateMask = smoothstep(0.20, 0.72, t);
-                float dimple = 1.0 - 0.52 * smoothstep(0.95, 1.0, t);
+                // Rose-Crimson globe BTA (bta_red.jpg): rich velvety ruby-scarlet + fine dark ruby pores + dimple.
+                vec3 baseC = vec3(0.16, 0.008, 0.010);
+                vec3 balloon = vec3(0.74, 0.018, 0.022) * (0.46 + 0.54 * pores);
+                float inflateMask = smoothstep(0.14, 0.64, t);
+                float dimple = 1.0 - 0.62 * smoothstep(0.965, 1.0, t);
                 albA = mix(baseC, balloon, inflateMask) * dimple;
-                emA = vec3(0.95, 0.14, 0.14) * (inflateMask * (0.65 + 0.35 * cellDots) * dimple * 0.20 * bioScale);
+                emA = vec3(0.82, 0.022, 0.024) * (inflateMask * (0.48 + 0.52 * pores) * dimple * 0.045 * bioScale);
+                roughA = 0.42;
             } else {
-                // Golden-Rose striated BTA (bta1.jpg): warm olive-amber + creamy radial stripes + rose apical dot.
-                vec3 stalk = vec3(0.22, 0.14, 0.05) + vec3(0.68, 0.62, 0.48) * (striation * 0.80);
-                float dotMask = smoothstep(0.89, 0.985, t);
-                albA = mix(stalk, vec3(0.96, 0.28, 0.62), dotMask);
-                emA = vec3(0.96, 0.28, 0.62) * (dotMask * 0.48 * (0.75 + 0.25 * bioWave) * bioScale);
+                // Golden-Olive striated BTA (bta1.jpg): warm honey-olive + feathery cream striations + tiny rose apex dot.
+                vec3 stalk = vec3(0.25, 0.155, 0.055) + vec3(0.74, 0.67, 0.50) * (striation * 0.80);
+                float dotMask = smoothstep(0.945, 0.998, t);
+                albA = mix(stalk, vec3(0.84, 0.34, 0.52), dotMask);
+                emA = vec3(0.84, 0.34, 0.52) * (dotMask * 0.036 * bioScale);
+                roughA = 0.30;
             }
-            nA = safeNormalize(nA + hit.bitangent * ((cellDots - 0.5) * 0.16 * fadeA), nA);
-            roughA = 0.16;
+            nA = safeNormalize(nA + hit.bitangent * ((pores - 0.5) * 0.12 * fadeA), nA);
         }
 
-        // Animated dual-layer underwater optical caustics across reef rock, columns, and upper tentacle canopies.
-        if (!isMote) {
-            float cStr = (matId == 2u) ? 0.22 : ((matId == 5u) ? 0.15 : 0.12);
-            emA += cgSurfaceCaustics(hit.pos, nA, sunDirA, uSettings.time) * (cStr * bioScale);
-        }
+        // Subtle crisp sunlit aqua-white optical caustics across upward-facing sunlit surfaces.
+        float cStr = (matId == 2u) ? 0.14 : ((matId == 5u) ? 0.05 : 0.04);
+        emA += cgSurfaceCaustics(hit.pos, nA, sunDirA, uSettings.time) * (cStr * bioScale);
 
         if (dot(nA, hit.geomN) < 0.18) nA = safeNormalize(mix(hit.geomN, nA, 0.4), hit.geomN);
         if (dot(nA, V) < 0.08) nA = safeNormalize(mix(nA, V, 0.22), hit.geomN);
