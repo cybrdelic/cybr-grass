@@ -1,4 +1,4 @@
-"""Optional build script linking film_grass.cpp against a CybrVybe Engine checkout."""
+"""Build script linking film_grass.cpp against a CybrVybe Engine checkout with RT + DLSS RR."""
 
 from __future__ import annotations
 
@@ -11,6 +11,103 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 SHADERS = ROOT.parents[1] / "shaders"
 
+BOTANICAL_SHADERS = (
+    "wind.glsl",
+    "cereal.glsl",
+    "fescue.glsl",
+    "lamina.glsl",
+    "culm.glsl",
+    "corolla.glsl",
+    "trefoil.glsl",
+    "grass_microdetail.glsl",
+)
+
+HOST_SHADER_EXTS = {".glsl", ".comp", ".rgen", ".rmiss", ".rchit", ".frag", ".vert"}
+RUNTIME_DLLS = ("nvngx_dlss.dll", "nvngx_dlssd.dll", "nvngx_dlssg.dll", "mujoco.dll")
+
+
+def _replace_required(text: str, old: str, new: str, label: str) -> str:
+    if old not in text:
+        raise RuntimeError(f"Expected anchor missing in {label}: {old!r}")
+    return text.replace(old, new)
+
+
+def _prepare_shaders(eng: Path, dst_shaders: Path) -> None:
+    if dst_shaders.exists():
+        shutil.rmtree(dst_shaders)
+    dst_shaders.mkdir(parents=True, exist_ok=True)
+
+    # 1. Mirror all current CybrVybe shaders first so MaterialGPU (224B) & RT ABI match build-fast/*.obj.
+    eng_shaders = eng / "shaders"
+    for f in eng_shaders.iterdir():
+        if f.is_file() and f.suffix in HOST_SHADER_EXTS:
+            shutil.copyfile(f, dst_shaders / f.name)
+
+    # 2. Layer cybr-grass botanical deformation & microdetail modules on top.
+    for name in BOTANICAL_SHADERS:
+        src = SHADERS / name
+        if not src.is_file():
+            raise FileNotFoundError(f"Missing botanical shader: {src}")
+        shutil.copyfile(src, dst_shaders / name)
+
+    # 3. Patch local deform.comp to dispatch kind 7 (macroBlade) & kind 8 (meadowBlade).
+    deform_path = dst_shaders / "deform.comp"
+    deform = deform_path.read_text(encoding="utf-8")
+    deform = _replace_required(
+        deform,
+        "void main() {",
+        '#define CYBR_GRASS_EMBEDDED_DEFORM 1\n#include "wind.glsl"\n\nvoid main() {',
+        "deform.comp",
+    )
+    deform = _replace_required(
+        deform,
+        "if(pc.kind==6u) deformRodCage(i);",
+        "if(pc.kind==7u) macroBlade(i);\n        else if(pc.kind==8u) meadowBlade(i);\n        else if(pc.kind==6u) deformRodCage(i);",
+        "deform.comp",
+    )
+    deform_path.write_text(deform, encoding="utf-8")
+
+    # 4. Patch local gbuffer_body.glsl to apply per-pixel botanical & soil micro-detail.
+    gbuf_path = dst_shaders / "gbuffer_body.glsl"
+    gbuf = gbuf_path.read_text(encoding="utf-8")
+    gbuf = _replace_required(
+        gbuf,
+        '#include "coastal_surface.glsl"',
+        '#include "coastal_surface.glsl"\n#include "grass_microdetail.glsl"',
+        "gbuffer_body.glsl",
+    )
+    gbuf = _replace_required(
+        gbuf,
+        "applyCoastalSurfaceRealism(mat, hit, V, surf);",
+        "applyCoastalSurfaceRealism(mat, hit, V, surf);\n            applyBotanicalMicroDetail(hit, V, surf);",
+        "gbuffer_body.glsl",
+    )
+    gbuf_path.write_text(gbuf, encoding="utf-8")
+
+    # 5. Bump back-face thin-leaf transmission offset so 2.5mm closed-manifold midribs exit cleanly.
+    restir_path = dst_shaders / "restir_di.comp"
+    restir = restir_path.read_text(encoding="utf-8")
+    if "posDepth.xyz - geomN * 0.002" in restir:
+        restir = restir.replace("posDepth.xyz - geomN * 0.002", "posDepth.xyz - geomN * 0.0036")
+        restir_path.write_text(restir, encoding="utf-8")
+
+    gi_path = dst_shaders / "pathtrace_gi_body.glsl"
+    gi = gi_path.read_text(encoding="utf-8")
+    gi_changed = False
+    for old in ("gpos.xyz - geomN * 0.0025", "hitPos - geomN * 0.0025"):
+        if old in gi:
+            gi = gi.replace(old, old.replace("0.0025", "0.0036"))
+            gi_changed = True
+    if gi_changed:
+        gi_path.write_text(gi, encoding="utf-8")
+
+    # 6. Lower minimum DoF focus distance / depth clamps so macro cinema bokeh works accurately.
+    fx_path = dst_shaders / "scene_fx_prep.comp"
+    fx = fx_path.read_text(encoding="utf-8")
+    fx = _replace_required(fx, "max(0.35, uCam.right.w)", "max(0.10, uCam.right.w)", "scene_fx_prep.comp")
+    fx = _replace_required(fx, "max(0.25, sceneDepth)", "max(0.08, sceneDepth)", "scene_fx_prep.comp")
+    fx_path.write_text(fx, encoding="utf-8")
+
 
 def main() -> int:
     eng = Path(
@@ -22,7 +119,7 @@ def main() -> int:
         print(f"CybrVybe build-fast ninja file not found: {ninja_file}", file=sys.stderr)
         return 1
 
-    lines = ninja_file.read_text().splitlines()
+    lines = ninja_file.read_text(encoding="utf-8").splitlines()
     link = next(i for i, l in enumerate(lines) if l.startswith("build cybrvybe_engine.exe:"))
     obj = [
         str(build_dir / o)
@@ -56,11 +153,14 @@ def main() -> int:
     opts += ["-I" + str(eng / "src/gpu"), "film_grass.cpp", "vk_accel_blas.cpp", "/link", "/OPT:REF", "/STACK:16777216"] + obj + libs
     (ROOT / "build.rsp").write_text(" ".join(opts), encoding="utf-8")
 
-    dst_shaders = ROOT / "shaders"
-    dst_shaders.mkdir(exist_ok=True)
-    for f in SHADERS.iterdir():
-        if f.suffix in (".glsl", ".comp"):
-            shutil.copyfile(f, dst_shaders / f.name)
+    _prepare_shaders(eng, ROOT / "shaders")
+
+    for dll_name in RUNTIME_DLLS:
+        src_dll = build_dir / dll_name
+        if src_dll.is_file():
+            shutil.copyfile(src_dll, ROOT / dll_name)
+        else:
+            print(f"Warning: runtime DLL not found in build-fast: {src_dll}", file=sys.stderr)
 
     vcvars = os.environ.get("CYBRVYBE_VCVARS", r"C:\VSBuildTools\VC\Auxiliary\Build\vcvars64.bat")
     return subprocess.call(f'call "{vcvars}" && cl @build.rsp', shell=True, cwd=ROOT)

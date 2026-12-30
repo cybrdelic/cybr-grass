@@ -155,9 +155,11 @@ void meadowBlade(uint i) {
     pc.dst.v[i] = v;
 }
 
+#ifndef CYBR_GRASS_EMBEDDED_DEFORM
 void main() {
     uint i = gl_GlobalInvocationID.x;
     if (i >= pc.count) return;
     if (pc.kind == 7u) macroBlade(i);
     else if (pc.kind == 8u) meadowBlade(i);
 }
+#endif
