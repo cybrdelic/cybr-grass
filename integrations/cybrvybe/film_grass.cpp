@@ -18,6 +18,7 @@ using namespace aether;
 namespace {
 
 constexpr u32 kMatSfvColMasks = 1u << 4;
+constexpr u32 kMatSfMacroBreakup = 1u << 5;
 
 struct CliOptions {
     std::string trackPath;
@@ -52,7 +53,7 @@ bool parseArgs(int argc, char** argv, CliOptions& opt) {
             opt.renderScale = std::clamp(std::stof(argv[++i]), 0.50f, 1.00f);
         } else if (a == "--style" && i + 1 < argc) {
             opt.style = argv[++i];
-            if (opt.style != "organic" && opt.style != "prism") {
+            if (opt.style != "organic" && opt.style != "prism" && opt.style != "abyssal") {
                 std::cerr << "Unknown --style value: " << opt.style << std::endl;
                 return false;
             }
@@ -235,6 +236,54 @@ void addPrismJewelLights(Scene& scene) {
     addPoint({47.92f, 0.92f, 0.28f}, 0.06f, {0.22f, 0.44f, 1.00f}, 38000.0f); // Sapphire prism core fill
 }
 
+void configureAbyssalMaterials(Scene& scene) {
+    auto addBio = [&](const char* name, f32 rough, f32 coat, f32 coatR, f32 sheen, f32 thinFlag) {
+        MaterialEntry m = materials::makeMatte(name, glm::vec3(1.0f), rough);
+        m.gpu.ior = 1.44f;
+        m.gpu.clearcoat = coat;
+        m.gpu.clearcoatRoughness = coatR;
+        m.gpu.sheen = sheen;
+        m.gpu.flags = thinFlag;
+        m.gpu.surfaceFlags |= kMatSfMacroBreakup;
+        scene.addMaterial(std::move(m));
+    };
+
+    // 0: Dark basalt fallback
+    scene.addMaterial(materials::makeMatte("AbyssBasalt", {0.03f, 0.05f, 0.08f}, 0.60f));
+    // 1: Dew / bubble glass
+    scene.addMaterial(materials::makeGlass("AbyssBubble", {0.85f, 0.96f, 1.0f}, 0.02f, 1.333f));
+    // 2: Craggy coral / volcanic reef rock
+    {
+        MaterialEntry m = materials::makeClearcoat("ReefRock", {1.0f, 1.0f, 1.0f}, 0.56f, 0.22f, 0.28f);
+        m.gpu.ior = 1.48f;
+        m.gpu.surfaceFlags |= kMatSfMacroBreakup;
+        scene.addMaterial(std::move(m));
+    }
+    // 3: Heteractis magnifica soft finger tentacles
+    addBio("MagnificaTentacles", 0.20f, 0.45f, 0.14f, 0.15f, 0.58f);
+    // 4: Anemonia snakelocks sinuous tentacles
+    addBio("SnakelocksTentacles", 0.20f, 0.40f, 0.16f, 0.12f, 0.52f);
+    // 5: Smooth plump muscular anemone columns & folded oral mantle
+    addBio("AnemoneColumns", 0.26f, 0.38f, 0.20f, 0.28f, 0.38f);
+    // 6: Entacmaea quadricolor true ampulla/globe bubble-tip tentacles
+    addBio("BubbleTipTentacles", 0.18f, 0.55f, 0.12f, 0.18f, 0.62f);
+}
+
+void addAbyssalReefLights(Scene& scene) {
+    auto addPoint = [&](glm::vec3 pos, f32 radius, glm::vec3 color, f32 intensity) {
+        DynamicLightGPU dl{};
+        dl.posRadius = glm::vec4(pos, radius);
+        dl.colorIntensity = glm::vec4(color, intensity);
+        dl.dirSpot = glm::vec4(0.0f, -1.0f, 0.0f, -2.0f);
+        dl.spotParams = glm::vec4(0.0f, 22.0f, 0.0f, 0.0f);
+        scene.dynamicLights().push_back(dl);
+    };
+    addPoint({48.0f, 3.60f, 0.0f}, 0.90f, {0.22f, 0.76f, 1.00f}, 55000.0f);  // Overhead turquoise-cyan water scatter
+    addPoint({46.5f, 2.15f, 2.10f}, 0.55f, {1.00f, 0.94f, 0.88f}, 48000.0f); // Off-axis warm-white underwater dive strobe
+    addPoint({50.2f, 1.90f, -1.60f}, 0.65f, {0.35f, 0.85f, 1.00f}, 36000.0f);// Soft reef rim light
+    addPoint({47.8f, 0.95f, 1.45f}, 0.50f, {0.92f, 0.76f, 0.72f}, 18000.0f); // Subtle underside reef bounce
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -242,7 +291,7 @@ int main(int argc, char** argv) {
     if (!parseArgs(argc, argv, opt)) {
         std::cerr << "Usage: " << argv[0]
                   << " <track.txt> <width> <height> <spp> <out.rgba> <meadow.bin> <debugView> <wind.nodes> [hdri_path]"
-                  << " [--upscaler rr|sr|tsr] [--scale 1.0] [--style organic|prism] [--bounces N] [--clay] [--direct-frame] [--no-tiling]\n";
+                  << " [--upscaler rr|sr|tsr] [--scale 1.0] [--style organic|prism|abyssal] [--bounces N] [--clay] [--direct-frame] [--no-tiling]\n";
         return 1;
     }
     if (opt.spp != 1) {
@@ -251,11 +300,14 @@ int main(int argc, char** argv) {
     }
 
     const bool isPrism = (opt.style == "prism");
-    const u32 maxBounces = (opt.maxBounces > 0) ? static_cast<u32>(opt.maxBounces) : (isPrism ? 2u : 3u);
+    const bool isAbyssal = (opt.style == "abyssal");
+    const u32 maxBounces = (opt.maxBounces > 0) ? static_cast<u32>(opt.maxBounces) : ((isPrism || isAbyssal) ? 2u : 3u);
 
     Scene scene;
     if (isPrism && !opt.clay) {
         configurePrismMaterials(scene);
+    } else if (isAbyssal && !opt.clay) {
+        configureAbyssalMaterials(scene);
     } else {
         configureMaterials(scene, opt.clay);
     }
@@ -301,7 +353,8 @@ int main(int argc, char** argv) {
         if (spanX >= 12.0f) {
             continue;
         }
-        const bool isDynamic = (h[0] >= 3u);
+        const bool isAnemoneColumn = isAbyssal && (h[0] == 5u);
+        const bool isDynamic = (h[0] >= 3u) && !isAnemoneColumn;
         if (isDynamic) {
             m.dynamic = true;
             m.deform.kind = 8;
@@ -331,7 +384,7 @@ int main(int argc, char** argv) {
         place(0.0f, 0.0f, 0.0f);
         if (allowTile) {
             constexpr f32 kStep = 7.72f;
-            const f32 yDrop = isDynamic ? -0.004f : -0.010f;
+            const f32 yDrop = (isDynamic || isAnemoneColumn) ? -0.004f : -0.010f;
             for (int iz = -2; iz <= 2; ++iz) {
                 for (int ix = -2; ix <= 2; ++ix) {
                     if (ix == 0 && iz == 0) continue;
@@ -357,13 +410,18 @@ int main(int argc, char** argv) {
     env.envMapRotationDeg = 0.0f;
     env.envMapPreserveRadiance = false;
     env.envMapAutoPeakDir = false;
-    env.fogDensity = 0.0f;
+    env.fogDensity = (isAbyssal && !opt.clay) ? 0.040f : 0.0f;
+    env.fogHeightFalloff = isAbyssal ? 0.012f : 0.055f;
+    env.godRayStrength = isAbyssal ? 0.78f : 0.65f;
+    env.hgG = 0.72f;
     if (!opt.hdriPath.empty()) {
         env.envMapPath = std::filesystem::absolute(opt.hdriPath).string();
     }
     scene.rebuildEmissiveLights();
     if (isPrism && !opt.clay) {
         addPrismJewelLights(scene);
+    } else if (isAbyssal && !opt.clay) {
+        addAbyssalReefLights(scene);
     }
 
     RendererSettings settings;
@@ -373,8 +431,9 @@ int main(int argc, char** argv) {
     settings.hdrOutputEnabled = false;
     settings.dlssFrameGenEnabled = false;
     settings.fireParticlesEnabled = false;
-    settings.volumetricEnabled = false;
-    settings.bloomEnabled = false;
+    settings.volumetricEnabled = isAbyssal && !opt.clay;
+    settings.bloomEnabled = isAbyssal && !opt.clay;
+    settings.bloomStrength = isAbyssal ? 0.014f : 0.014f;
     settings.dispersionEnabled = true;
     settings.restirDIEnabled = true;
     settings.radianceCacheEnabled = true;
@@ -382,14 +441,14 @@ int main(int argc, char** argv) {
     settings.denoiserEnabled = true;
     settings.dofEnabled = true;
     settings.vignetteEnabled = !opt.clay;
-    settings.vignetteStrength = isPrism ? 0.18f : 0.16f;
+    settings.vignetteStrength = isAbyssal ? 0.20f : (isPrism ? 0.18f : 0.16f);
     settings.motionBlurEnabled = !opt.clay;
     settings.motionBlurStrength = 0.14f;
     settings.colorGradingEnabled = !opt.clay;
-    settings.colorTemperature = isPrism ? -0.04f : 0.05f;
+    settings.colorTemperature = isAbyssal ? -0.06f : (isPrism ? -0.04f : 0.05f);
     settings.colorTint = 0.0f;
-    settings.colorContrast = isPrism ? 1.18f : 1.06f;
-    settings.colorSaturation = isPrism ? 1.28f : 1.10f;
+    settings.colorContrast = isAbyssal ? 1.08f : (isPrism ? 1.18f : 1.06f);
+    settings.colorSaturation = isAbyssal ? 1.12f : (isPrism ? 1.28f : 1.10f);
     settings.sharpenStrength = isPrism ? 0.26f : 0.22f;
     settings.maxBounces = maxBounces;
     settings.atrousPasses = (opt.upscaler == UpscalerMode::DLSS_RR) ? 0u : 4u;

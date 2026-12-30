@@ -1,5 +1,13 @@
 // Closed perimeter, continuous collar and wrapped sheath. All lengths in mm.
 // Each 72-vertex dispatch page maps to part of a longitudinal chart.
+float btaRadius(float t, float morph) {
+    float bulbPos = mix(.76, .62, morph);
+    float bulb = exp(-pow((t - bulbPos) / mix(.21, .14, morph), 2.));
+    float neck = morph * exp(-pow((t - .835) / .062, 2.));
+    float knob = morph * exp(-pow((t - .935) / .056, 2.));
+    return mix(.56, .52, t) + mix(1.12, 1.16, morph) * bulb - .30 * neck + .34 * knob;
+}
+
 void shootSurface(uint i, uint local, Stalk b) {
     int pageCode = int(b.root.w + .5), pages = pageCode / 100;
     int width = pages == 2 ? 12 : pages == 6 ? 18 : pages == 15 ? 30 : 54;
@@ -18,13 +26,16 @@ void shootSurface(uint i, uint local, Stalk b) {
     bool dead = species == 3;
     bool ear = species == 5;
     bool shaft = species == 4;
+    bool magnifica = species == 6;
+    bool bubbletip = species == 7;
+    bool snakelocks = species == 8;
     float seam = (floor(seed * 19.) - 9.) / 21.;
     float crack = exp(-pow(abs((u - seam) * float(halfN - 1) * .54), 2.));
     float damaged = step(.54, age) * step(.5, seed);
     float split = damaged * (.12 * crack + .042 * (1. + sin(u * 9. + seed * 14.)));
     float along = t - split * pow(t, 4.);
     if (ear) along = age;
-    if (shaft) along = t;
+    if (shaft || magnifica || bubbletip || snakelocks) along = t;
 
     uint offset = uint(b.root.x + .5);
     RodPoints rods = RodPoints(pc.frameAddr);
@@ -57,22 +68,59 @@ void shootSurface(uint i, uint local, Stalk b) {
     vec3 albedo = b.habit.rgb;
     float y = t;
 
-    if (ear || shaft) {
+    if (ear || shaft || magnifica || bubbletip || snakelocks) {
         float angle = float(idx) * 6.2831853 / float(width);
-        if (ear) {
-            vec3 L = normalize(axis + radial * (.29 + .42 * t + .16 * seed));
-            p += twist * t * L;
-            axis = L;
-            side = normalize(side - dot(side, L) * L);
-            face = cross(side, L);
-            w *= max(.013, .51 * (1. - t) + sin(3.14159 * pow(t, .58)) * .87);
-            albedo = mix(albedo, vec3(.394, .266, .073), .46 * t + .32 * seed);
+        vec3 radDir = cos(angle) * side + sin(angle) * face;
+        if (magnifica) {
+            // H. magnifica soft uniform-diameter finger tentacle with blunt rounded dome tip.
+            float capT = max(0., (t - .90) / .10);
+            float tipCap = sqrt(max(.0004, 1. - capT * capT));
+            float wRad = w * (1. + .08 * smoothstep(.55, .90, t)) * tipCap;
+            float dome = smoothstep(.88, 1., t);
+            N = normalize(radDir + axis * (dome * 1.55));
+            p += radDir * wRad + axis * (w * .38 * sin(capT * 1.5707963));
+            x = float(idx) / float(width);
+            y = 8. + t;
+        } else if (bubbletip) {
+            // E. quadricolor true ampulla/bottle bubble-tip (morph=1) or fat globe bulb (morph=0.35).
+            float morph = clamp(age, 0., 1.);
+            float rBase = btaRadius(t, morph);
+            float drdt = (btaRadius(min(1., t + .015), morph) - btaRadius(max(0., t - .015), morph)) / .03;
+            float capT = max(0., (t - .93) / .07);
+            float tipCap = sqrt(max(.0004, 1. - capT * capT));
+            float wRad = w * max(.32, rBase) * tipCap;
+            vec3 bodyN = normalize(radDir - clamp(drdt * .06, -.65, .65) * axis);
+            vec3 domeN = normalize(radDir + axis * 1.5);
+            N = normalize(mix(bodyN, domeN, smoothstep(.91, 1., t)));
+            p += radDir * wRad + axis * (w * .34 * sin(capT * 1.5707963));
+            x = float(idx) / float(width);
+            y = 10. + t;
+        } else if (snakelocks) {
+            // Anemonia sulcata long sinuous tapering tentacle with soft rounded tip.
+            float capT = max(0., (t - .90) / .10);
+            float tipCap = sqrt(max(.0004, 1. - capT * capT));
+            float wRad = w * (1. - .56 * t) * tipCap;
+            float dome = smoothstep(.88, 1., t);
+            N = normalize(radDir + axis * (dome * 1.5));
+            p += radDir * wRad + axis * (w * .40 * sin(capT * 1.5707963));
+            x = float(idx) / float(width);
+            y = 12. + t;
         } else {
-            w *= 1. - .71 * t;
+            if (ear) {
+                vec3 L = normalize(axis + radial * (.29 + .42 * t + .16 * seed));
+                p += twist * t * L;
+                axis = L;
+                side = normalize(side - dot(side, L) * L);
+                face = cross(side, L);
+                w *= max(.013, .51 * (1. - t) + sin(3.14159 * pow(t, .58)) * .87);
+                albedo = mix(albedo, vec3(.394, .266, .073), .46 * t + .32 * seed);
+            } else {
+                w *= 1. - .71 * t;
+            }
+            N = normalize(cos(angle) * side + sin(angle) * face);
+            p += w * (ear ? .88 + .12 * cos(3. * angle) : 1.) * N;
+            y += ear ? 6. : 4.;
         }
-        N = normalize(cos(angle) * side + sin(angle) * face);
-        p += w * (ear ? .88 + .12 * cos(3. * angle) : 1.) * N;
-        y += ear ? 6. : 4.;
     } else {
         float freeLeaf = dead ? 1. : smoothstep(collar - .06, collar + .11, t);
         float distanceUp = dead ? t : clamp((t - collar) / (1. - collar), 0., 1.);
