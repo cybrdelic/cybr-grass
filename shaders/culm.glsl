@@ -1,12 +1,12 @@
 // Closed perimeter, continuous collar and wrapped sheath. All lengths in mm.
 // Each 72-vertex dispatch page maps to part of a longitudinal chart.
 float btaRadius(float u, float morph) {
-    float bulbPos = mix(.88, .62, morph);
-    float bulbSigma = mix(.30, .145, morph);
+    float bulbPos = mix(.84, .56, morph);
+    float bulbSigma = mix(.28, .155, morph);
     float bulb = exp(-pow((u - bulbPos) / bulbSigma, 2.));
-    float neck = morph * exp(-pow((u - .84) / .068, 2.));
-    float knob = morph * exp(-pow((u - 1.0) / .092, 2.));
-    return mix(.56, .52, u) + 1.08 * bulb - .32 * neck + .36 * knob;
+    float neck = morph * exp(-pow((u - .80) / .072, 2.));
+    float knob = morph * exp(-pow((u - 1.0) / .098, 2.));
+    return mix(.54, .50, u) + 1.16 * bulb - .36 * neck + .42 * knob;
 }
 
 void shootSurface(uint i, uint local, Stalk b) {
@@ -75,18 +75,20 @@ void shootSurface(uint i, uint local, Stalk b) {
         float angle = float(idx) * 6.2831853 / float(width);
         vec3 radDir = cos(angle) * side + sin(angle) * face;
         if (magnifica) {
-            // H. magnifica soft uniform finger tentacle with resolution-independent 1:1 hemispherical dome.
+            // H. magnifica soft fleshy finger tentacle with contraction rings, tip fullness & 1:1 hemispherical dome.
             float thetaCap = clamp((t - splitT) / (1. - splitT), 0., 1.) * 1.5707963;
-            float wShaft = w * (1. + .06 * smoothstep(.50, 1., along));
+            float fleshRings = 1. + .026 * sin(along * 46. + seed * 31.);
+            float wShaft = w * (1. + .10 * smoothstep(.55, 1., along)) * fleshRings;
             float wRad = wShaft * max(.02, cos(thetaCap));
             N = normalize(radDir * cos(thetaCap) + axis * sin(thetaCap));
             p += radDir * wRad + axis * (wShaft * sin(thetaCap));
             x = float(idx) / float(width);
             y = 8. + t;
         } else if (bubbletip) {
-            // E. quadricolor ampulla/bottle (morph~1) or plump globe (morph~0.25) with 1:1 spherical dome.
+            // E. quadricolor ampulla/bottle (morph~1) or plump globe (morph~0.15..0.26) with organic lumpiness & 1:1 spherical dome.
             float morph = clamp(age, 0., 1.);
-            float rBase = max(.32, btaRadius(along, morph));
+            float lump = 1. + .022 * sin(along * 34. + seed * 23.);
+            float rBase = max(.32, btaRadius(along, morph)) * lump;
             float drdu = (btaRadius(min(1., along + .015), morph) - btaRadius(max(0., along - .015), morph)) / .03;
             float thetaCap = clamp((t - splitT) / (1. - splitT), 0., 1.) * 1.5707963;
             float wEnd = w * rBase;
