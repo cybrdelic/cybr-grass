@@ -1,5 +1,7 @@
 // Headless CybrVybe Engine Hardware RT + NVIDIA DLSS 4.5 Ray Reconstruction adapter for cybr-grass.
 #include "renderer/renderer.hpp"
+#include <glm/gtc/constants.hpp>
+#include <glm/gtc/quaternion.hpp>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -29,6 +31,8 @@ struct CliOptions {
     std::string hdriPath;
     UpscalerMode upscaler = UpscalerMode::DLSS_RR;
     f32 renderScale = 1.0f;
+    std::string style = "organic";
+    int maxBounces = -1;
     bool clay = false;
     bool directFrame = false;
     bool tiling = true;
@@ -46,6 +50,14 @@ bool parseArgs(int argc, char** argv, CliOptions& opt) {
             else { std::cerr << "Unknown --upscaler value: " << u << std::endl; return false; }
         } else if (a == "--scale" && i + 1 < argc) {
             opt.renderScale = std::clamp(std::stof(argv[++i]), 0.50f, 1.00f);
+        } else if (a == "--style" && i + 1 < argc) {
+            opt.style = argv[++i];
+            if (opt.style != "organic" && opt.style != "prism") {
+                std::cerr << "Unknown --style value: " << opt.style << std::endl;
+                return false;
+            }
+        } else if (a == "--bounces" && i + 1 < argc) {
+            opt.maxBounces = std::clamp(std::stoi(argv[++i]), 1, 8);
         } else if (a == "--clay") {
             opt.clay = true;
         } else if (a == "--direct-frame") {
@@ -109,6 +121,120 @@ void configureMaterials(Scene& scene, bool clay) {
     addBotanical("Wildflower", 0.48f, 1.45f, 0.0f, 0.50f, 0.22f, 0.34f);
 }
 
+void configurePrismMaterials(Scene& scene) {
+    auto add = [&](MaterialEntry m) {
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    };
+
+    // 0: Dark anodized metal fallback
+    add(materials::makeMetal("DarkChrome", {0.09f, 0.11f, 0.15f}, 0.12f));
+    // 1: Diamond-flint faceted optical prisms (high IOR & strong RGB dispersion)
+    add(materials::makeGlass("FlintPrism", {0.99f, 0.995f, 1.00f}, 0.006f, 2.12f, {0.05f, 0.025f, 0.015f}, 0.42f));
+    // 2: Deep wet-obsidian volcanic basalt floor, pebbles & roots
+    {
+        MaterialEntry m = materials::makeClearcoat("ObsidianFloor", {0.012f, 0.014f, 0.022f}, 0.14f, 1.00f, 0.025f);
+        m.gpu.ior = 1.62f;
+        m.gpu.metallic = 0.12f;
+        add(std::move(m));
+    }
+    // 3: Vivid cyan-sapphire borosilicate crystal grass blades
+    add(materials::makeGlass("CrystalGrass", {0.82f, 0.96f, 1.00f}, 0.012f, 1.76f, {1.15f, 0.18f, 0.10f}, 0.32f));
+    // 4: Rich amber-gold dichroic crystal culms & seed heads
+    add(materials::makeGlass("GoldCrystalCulm", {1.00f, 0.88f, 0.56f}, 0.014f, 1.92f, {0.10f, 0.58f, 2.40f}, 0.36f));
+    // 5: Satin frosted emerald-teal optical clover
+    add(materials::makeGlass("SatinCrystalClover", {0.64f, 0.98f, 0.90f}, 0.045f, 1.66f, {1.65f, 0.12f, 0.42f}, 0.24f));
+    // 6: Deep ruby-magenta crystal wildflowers
+    add(materials::makeGlass("RubyCrystalBloom", {1.00f, 0.64f, 0.86f}, 0.012f, 2.02f, {0.12f, 1.85f, 0.45f}, 0.38f));
+}
+
+void addFacetedPrism(Scene& scene, const char* name, int sides, f32 radius, f32 shaftH, f32 tipH,
+                     glm::vec3 pos, glm::vec3 rotDeg, u32 matId) {
+    MeshData m;
+    m.name = name;
+    auto pushTri = [&](glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec2 ua, glm::vec2 ub, glm::vec2 uc) {
+        glm::vec3 n = glm::cross(b - a, c - a);
+        const f32 len = glm::length(n);
+        if (len < 1e-6f) return;
+        n /= len;
+        glm::vec3 t = glm::normalize(b - a);
+        const u32 base = static_cast<u32>(m.vertices.size());
+        auto makeV = [&](glm::vec3 p, glm::vec2 uv) {
+            VertexGPU v{};
+            v.position = p;
+            v.u = uv.x;
+            v.normal = n;
+            v.v = uv.y;
+            v.tangent = glm::vec4(t, 1.0f);
+            v.color = glm::vec4(1.0f);
+            return v;
+        };
+        m.vertices.push_back(makeV(a, ua));
+        m.vertices.push_back(makeV(b, ub));
+        m.vertices.push_back(makeV(c, uc));
+        m.indices.push_back(base + 0u);
+        m.indices.push_back(base + 1u);
+        m.indices.push_back(base + 2u);
+    };
+
+    const glm::vec3 baseCenter(0.0f, 0.0f, 0.0f);
+    const glm::vec3 apex(0.0f, shaftH + tipH, 0.0f);
+    const f32 step = glm::two_pi<f32>() / static_cast<f32>(sides);
+    for (int i = 0; i < sides; ++i) {
+        const f32 a0 = static_cast<f32>(i) * step;
+        const f32 a1 = static_cast<f32>(i + 1) * step;
+        const glm::vec3 b0(radius * std::cos(a0), 0.0f, radius * std::sin(a0));
+        const glm::vec3 b1(radius * std::cos(a1), 0.0f, radius * std::sin(a1));
+        const glm::vec3 t0(radius * std::cos(a0), shaftH, radius * std::sin(a0));
+        const glm::vec3 t1(radius * std::cos(a1), shaftH, radius * std::sin(a1));
+        // Outward bottom cap (-Y)
+        pushTri(baseCenter, b0, b1, {0.5f, 0.5f}, {0.0f, 0.0f}, {1.0f, 0.0f});
+        // Outward vertical prism face (flat faceted normal for sharp dispersion splits)
+        pushTri(b0, t0, t1, {0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f});
+        pushTri(b0, t1, b1, {0.0f, 0.0f}, {1.0f, 1.0f}, {1.0f, 0.0f});
+        // Outward pyramidal crown facet
+        pushTri(t0, apex, t1, {0.0f, 0.0f}, {0.5f, 1.0f}, {1.0f, 0.0f});
+    }
+    computeBounds(m);
+    const u32 meshId = scene.addMesh(std::move(m));
+    auto& reg = scene.registry();
+    auto e = reg.create();
+    Transform tf{};
+    tf.position = pos;
+    tf.rotation = glm::quat(glm::radians(rotDeg));
+    reg.emplace<Transform>(e, tf);
+    reg.emplace<PrevTransform>(e, PrevTransform{tf.matrix()});
+    reg.emplace<MeshRenderer>(e, MeshRenderer{meshId, matId, true, true});
+}
+
+void spawnPrismSculpture(Scene& scene) {
+    // Centerpiece tall triangular optical prism in the spiral eye
+    addFacetedPrism(scene, "Prism_Center", 3, 0.22f, 1.05f, 0.38f, {48.00f, -0.02f, -0.16f}, {11.0f, 22.0f, -7.0f}, 1u);
+    // Shot 1 hero tilted triangular prism bar resting in the obsidian pocket + companion hexagonal spire
+    addFacetedPrism(scene, "Prism_MacroBar", 3, 0.14f, 0.72f, 0.18f, {47.34f, 0.06f, 0.34f}, {68.0f, -34.0f, 16.0f}, 1u);
+    addFacetedPrism(scene, "Prism_MacroSpire", 6, 0.11f, 0.62f, 0.24f, {47.52f, -0.02f, 0.16f}, {-9.0f, 18.0f, 8.0f}, 1u);
+    // Shot 2 background framing triangular prism behind hero crystal wildflowers
+    addFacetedPrism(scene, "Prism_BloomFrame", 3, 0.19f, 0.95f, 0.32f, {49.08f, -0.02f, -0.44f}, {-12.0f, 48.0f, 10.0f}, 1u);
+    // Two outer sanctuary hexagonal/triangular prisms framing Shots 3-5
+    addFacetedPrism(scene, "Prism_OuterWest", 6, 0.16f, 0.88f, 0.28f, {47.25f, -0.02f, -0.92f}, {8.0f, -25.0f, -11.0f}, 1u);
+    addFacetedPrism(scene, "Prism_OuterEast", 3, 0.15f, 0.74f, 0.26f, {48.62f, -0.02f, 0.72f}, {-10.0f, 65.0f, 7.0f}, 1u);
+}
+
+void addPrismJewelLights(Scene& scene) {
+    auto addPoint = [&](glm::vec3 pos, f32 radius, glm::vec3 color, f32 intensity) {
+        DynamicLightGPU dl{};
+        dl.posRadius = glm::vec4(pos, radius);
+        dl.colorIntensity = glm::vec4(color, intensity);
+        dl.dirSpot = glm::vec4(0.0f, -1.0f, 0.0f, -2.0f);
+        dl.spotParams = glm::vec4(0.0f, 26.0f, 0.0f, 0.0f);
+        scene.dynamicLights().push_back(dl);
+    };
+    addPoint({46.0f, 1.48f, -1.7f}, 0.08f, {0.10f, 0.84f, 1.00f}, 68000.0f); // Electric cyan rim
+    addPoint({50.6f, 1.85f, 1.65f}, 0.09f, {1.00f, 0.16f, 0.80f}, 64000.0f); // Magenta/violet accent
+    addPoint({49.4f, 2.15f, -2.2f}, 0.10f, {1.00f, 0.66f, 0.14f}, 72000.0f); // Warm amber-gold key
+    addPoint({47.92f, 0.92f, 0.28f}, 0.06f, {0.22f, 0.44f, 1.00f}, 38000.0f); // Sapphire prism core fill
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -116,7 +242,7 @@ int main(int argc, char** argv) {
     if (!parseArgs(argc, argv, opt)) {
         std::cerr << "Usage: " << argv[0]
                   << " <track.txt> <width> <height> <spp> <out.rgba> <meadow.bin> <debugView> <wind.nodes> [hdri_path]"
-                  << " [--upscaler rr|sr|tsr] [--scale 1.0] [--clay] [--direct-frame] [--no-tiling]\n";
+                  << " [--upscaler rr|sr|tsr] [--scale 1.0] [--style organic|prism] [--bounces N] [--clay] [--direct-frame] [--no-tiling]\n";
         return 1;
     }
     if (opt.spp != 1) {
@@ -124,8 +250,15 @@ int main(int argc, char** argv) {
         return 10;
     }
 
+    const bool isPrism = (opt.style == "prism");
+    const u32 maxBounces = (opt.maxBounces > 0) ? static_cast<u32>(opt.maxBounces) : (isPrism ? 2u : 3u);
+
     Scene scene;
-    configureMaterials(scene, opt.clay);
+    if (isPrism && !opt.clay) {
+        configurePrismMaterials(scene);
+    } else {
+        configureMaterials(scene, opt.clay);
+    }
 
     std::ifstream in(opt.meadowBinPath, std::ios::binary);
     std::ifstream field(opt.nodesPath, std::ios::binary);
@@ -208,8 +341,12 @@ int main(int argc, char** argv) {
         }
     }
     if (group < 1) return 11;
+    if (isPrism) {
+        spawnPrismSculpture(scene);
+    }
     std::cout << "LOADED chunks=" << group << " verts=" << totalVerts << " tris=" << totalTris
-              << " tiling=" << (opt.tiling ? "5x5" : "1x1") << " clay=" << (opt.clay ? 1 : 0) << std::endl;
+              << " tiling=" << (opt.tiling ? "5x5" : "1x1") << " style=" << opt.style
+              << " bounces=" << maxBounces << " clay=" << (opt.clay ? 1 : 0) << std::endl;
 
     auto& env = scene.environment();
     env.sunDir = glm::normalize(glm::vec3(-0.55f, 0.34f, -0.76f));
@@ -225,6 +362,9 @@ int main(int argc, char** argv) {
         env.envMapPath = std::filesystem::absolute(opt.hdriPath).string();
     }
     scene.rebuildEmissiveLights();
+    if (isPrism && !opt.clay) {
+        addPrismJewelLights(scene);
+    }
 
     RendererSettings settings;
     settings.applyRealtimePreset();
@@ -235,22 +375,23 @@ int main(int argc, char** argv) {
     settings.fireParticlesEnabled = false;
     settings.volumetricEnabled = false;
     settings.bloomEnabled = false;
+    settings.dispersionEnabled = true;
     settings.restirDIEnabled = true;
     settings.radianceCacheEnabled = true;
     settings.restirGIEnabled = false;
     settings.denoiserEnabled = true;
     settings.dofEnabled = true;
     settings.vignetteEnabled = !opt.clay;
-    settings.vignetteStrength = 0.16f;
+    settings.vignetteStrength = isPrism ? 0.18f : 0.16f;
     settings.motionBlurEnabled = !opt.clay;
     settings.motionBlurStrength = 0.14f;
     settings.colorGradingEnabled = !opt.clay;
-    settings.colorTemperature = 0.05f;
+    settings.colorTemperature = isPrism ? -0.04f : 0.05f;
     settings.colorTint = 0.0f;
-    settings.colorContrast = 1.06f;
-    settings.colorSaturation = 1.10f;
-    settings.sharpenStrength = 0.22f;
-    settings.maxBounces = 3;
+    settings.colorContrast = isPrism ? 1.18f : 1.06f;
+    settings.colorSaturation = isPrism ? 1.28f : 1.10f;
+    settings.sharpenStrength = isPrism ? 0.26f : 0.22f;
+    settings.maxBounces = maxBounces;
     settings.atrousPasses = (opt.upscaler == UpscalerMode::DLSS_RR) ? 0u : 4u;
     settings.toneMapper = ToneMapperMode::AgX;
     settings.upscalerMode = opt.upscaler;
