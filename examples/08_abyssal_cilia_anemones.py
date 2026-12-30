@@ -73,7 +73,7 @@ SHOT_ORDER = (
 
 # Focal anchors (mm) matching bommie placement below.
 HERO_MAG_MM = (45.0, -35.0)
-HERO_BTA_MM = (-38.0, 175.0)
+HERO_BTA_MM = (-24.0, 198.0)
 BOMMIE_CENTER_MM = (70.0, 40.0)
 
 
@@ -134,12 +134,12 @@ def generate_ocean_hdri(path: Path, width: int = 1024, height: int = 512) -> Pat
 
     rgb = np.zeros((height, width, 3), dtype=np.float32)
     # Abyssal depths (elev < -12): rich deep midnight sapphire.
-    deep_col = np.array([0.0008, 0.009, 0.048], dtype=np.float32)
+    deep_col = np.array([0.0005, 0.007, 0.046], dtype=np.float32)
     # Mid-water horizon (-12..38): vivid tropical underwater cobalt-sapphire gradient.
-    mid_low = np.array([0.002, 0.030, 0.155], dtype=np.float32)
-    mid_high = np.array([0.010, 0.125, 0.440], dtype=np.float32)
+    mid_low = np.array([0.0012, 0.024, 0.165], dtype=np.float32)
+    mid_high = np.array([0.007, 0.120, 0.480], dtype=np.float32)
     # Overhead Snell's window (elev > 38): crisp aquatic turquoise-cyan sunlight.
-    zenith_col = np.array([0.36, 1.28, 1.95], dtype=np.float32)
+    zenith_col = np.array([0.34, 1.32, 2.05], dtype=np.float32)
 
     t_low = np.clip((elev_deg + 55.0) / 43.0, 0.0, 1.0)[..., None]
     t_mid = np.clip((elev_deg + 12.0) / 50.0, 0.0, 1.0)[..., None]
@@ -149,6 +149,15 @@ def generate_ocean_hdri(path: Path, width: int = 1024, height: int = 512) -> Pat
     col_lower = deep_col + t_low * (mid_low - deep_col)
     col_mid = mid_low + (t_mid ** 1.25) * (mid_high - mid_low)
     rgb = np.where(elev_deg[..., None] < -12.0, col_lower, col_mid)
+
+    # Subtle diagonal sunlit underwater light-shaft bands descending from Snell's window.
+    s_rise = np.clip((elev_deg - 2.0) / 32.0, 0.0, 1.0)
+    s_rise = s_rise * s_rise * (3.0 - 2.0 * s_rise)
+    s_fall = np.clip((elev_deg - 42.0) / 23.0, 0.0, 1.0)
+    s_fall = 1.0 - s_fall * s_fall * (3.0 - 2.0 * s_fall)
+    shaft = ((0.5 + 0.5 * np.sin(az * 9.0 + elev_deg * 0.11)) ** 4) * s_rise * s_fall
+    rgb = rgb + shaft[..., None] * np.array([0.06, 0.28, 0.46], dtype=np.float32)
+
     snell_rgb = zenith_col[None, None, :] * (0.82 + 0.34 * ripple[..., None])
     rgb = rgb * (1.0 - t_snell) + snell_rgb * t_snell
 
@@ -332,22 +341,22 @@ def _layout_anemones(ground: np.ndarray, seed: int = 8231) -> list[AnemoneSpec]:
     specs.extend(
         [
             make_spec(
-                "bubbletip", HERO_BTA_MM[0], HERO_BTA_MM[1], 44.0, 34.0, (16.0, 4.0),
+                "bubbletip", -24.0, 166.0, 40.0, 30.0, (16.0, 2.0),
                 col_rgb=(0.48, 0.16, 0.24), tent_rgb=(0.18, 0.85, 0.25),  # Hero Emerald-Tip bottle BTA
                 n_tent=520, n_lobes=4, lobe_amp=0.12, morph=0.95,
             ),
             make_spec(
-                "bubbletip", HERO_BTA_MM[0] + 68.0, HERO_BTA_MM[1] - 18.0, 39.0, 30.0, (12.0, -8.0),
+                "bubbletip", 48.0, 206.0, 37.0, 28.0, (14.0, -10.0),
                 col_rgb=(0.56, 0.10, 0.10), tent_rgb=(0.94, 0.10, 0.12),  # Hero Rose-Crimson globe BTA
                 n_tent=460, n_lobes=4, lobe_amp=0.10, morph=0.35,
             ),
             make_spec(
-                "bubbletip", HERO_BTA_MM[0] - 66.0, HERO_BTA_MM[1] + 22.0, 40.0, 32.0, (15.0, 12.0),
+                "bubbletip", -92.0, 222.0, 38.0, 29.0, (15.0, 12.0),
                 col_rgb=(0.42, 0.24, 0.14), tent_rgb=(0.72, 0.56, 0.28),  # Hero Golden-Rose striated BTA
                 n_tent=480, n_lobes=5, lobe_amp=0.11, morph=0.92,
             ),
             make_spec(
-                "bubbletip", HERO_BTA_MM[0] + 18.0, HERO_BTA_MM[1] + 66.0, 32.0, 24.0, (18.0, 2.0),
+                "bubbletip", -26.0, 266.0, 31.0, 24.0, (18.0, 2.0),
                 col_rgb=(0.40, 0.22, 0.12), tent_rgb=(0.72, 0.56, 0.28),  # Foreground Golden-Rose BTA
                 n_tent=400, n_lobes=4, lobe_amp=0.10, morph=0.92,
             ),
@@ -373,7 +382,7 @@ def _layout_anemones(ground: np.ndarray, seed: int = 8231) -> list[AnemoneSpec]:
     snakelocks_coords = [
         (-168.0, 142.0, 32.0, 24.0, (14.0, 18.0), 360),
         (-52.0, 42.0, 29.0, 22.0, (10.0, 12.0), 340),
-        (106.0, 226.0, 35.0, 28.0, (14.0, -6.0), 380),
+        (116.0, 256.0, 35.0, 28.0, (14.0, -6.0), 380),
         (228.0, 56.0, 34.0, 26.0, (8.0, -14.0), 380),
         (158.0, -18.0, 31.0, 25.0, (6.0, -10.0), 360),
         (-74.0, -138.0, 28.0, 22.0, (-12.0, 16.0), 340),
@@ -713,6 +722,75 @@ def _surge_frame(
     return _integrate_arc_length(roots, dirs, seg_lens)
 
 
+def _build_marine_snow(
+    ground: np.ndarray,
+    start_offset: int,
+    count: int = 420,
+    seed: int = 8461,
+) -> dict[str, np.ndarray]:
+    """Generate 3D drifting marine snow micro-flakes (species=9, pages=2, mat=4) clear of all cameras."""
+    rng = np.random.default_rng(seed)
+    cam_pts_mm: list[tuple[float, float, float]] = []
+    for shot_name in SHOT_ORDER:
+        for k in range(20):
+            pos, *_ = _camera_for_frame(shot_name, k / 19.0, ground)
+            cam_pts_mm.append(((pos[0] - ORIGIN_X) / SCALE, pos[1] / SCALE, pos[2] / SCALE))
+    cam_arr = np.asarray(cam_pts_mm, dtype=np.float64)
+    min_clear2 = 105.0 * 105.0  # >= 0.84 m (>0.72 m + drift margin) clearance from every camera pose
+
+    centers: list[list[float]] = []
+    while len(centers) < count:
+        x = float(rng.uniform(-520.0, 520.0))
+        z = float(rng.uniform(-520.0, 520.0))
+        yg = float(sample_grid(ground, x, z, HALF_EXTENT_MM))
+        y = float(yg + rng.uniform(35.0, 340.0))
+        d2 = np.sum((cam_arr - np.array([x, y, z], dtype=np.float64)) ** 2, axis=1)
+        if np.any(d2 < min_clear2):
+            continue
+        centers.append([x, y, z])
+
+    c_arr = np.asarray(centers, dtype=np.float64)
+    # Tiny non-degenerate vertical offset on spine slots 0..11 so culm.glsl axis is finite (0,1,0).
+    spine_dz = (np.arange(12, dtype=np.float64) * 0.01)[None, :, None]
+    up_off = np.zeros((1, 12, 3), dtype=np.float64)
+    up_off[:, :, 1] = spine_dz[:, :, 0]
+    rest = (c_arr[:, None, :] + up_off).astype(np.float32)
+
+    offsets = start_offset + np.arange(count, dtype=np.float32) * 12.0
+    organs = np.empty((count, 12), dtype=np.float32)
+    organs[:, 0] = offsets
+    organs[:, 1] = rng.uniform(0.34, 0.78, count).astype(np.float32)
+    organs[:, 2] = 9.0      # species == 9 -> marine snow micro-flake in culm.glsl
+    organs[:, 3] = 2.0      # 12x12 sphere flake mesh
+    organs[:, 4:7] = np.array([0.75, 0.90, 1.00], dtype=np.float32)
+    organs[:, 7] = 0.0
+    organs[:, 8] = rng.uniform(0.0, 2.0 * math.pi, count).astype(np.float32)
+    organs[:, 9] = -1001.0
+    organs[:, 10] = 0.0
+    organs[:, 11] = rng.random(count).astype(np.float32)
+
+    print(f"    Built {count} 3D drifting marine snow motes (species=9, pages=2, mat=4)", flush=True)
+    return {
+        "rest_paths": rest,
+        "organs": organs,
+        "centers": c_arr,
+        "phase": rng.uniform(0.0, 2.0 * math.pi, count).astype(np.float64),
+        "speed": rng.uniform(0.65, 1.35, count).astype(np.float64),
+        "up_off": up_off,
+    }
+
+
+def _mote_frame(motes: dict[str, np.ndarray], t_sec: float, surge_amp: float) -> np.ndarray:
+    """Gentle 3D underwater drift + slow thermal vertical oscillation for marine snow."""
+    c = motes["centers"].copy()
+    ph = motes["phase"]
+    sp = motes["speed"]
+    c[:, 0] += (10.0 * surge_amp + 4.5) * np.sin(0.55 * t_sec * sp + ph) + 1.8 * t_sec * (sp - 1.0)
+    c[:, 2] += (8.5 * surge_amp + 4.0) * np.cos(0.48 * t_sec * sp + ph * 1.3)
+    c[:, 1] += 6.5 * np.sin(0.38 * t_sec * sp + ph * 0.7)
+    return (c[:, None, :] + motes["up_off"]).astype(np.float32)
+
+
 def bake_reef_assets(force: bool = False) -> tuple[Path, Path, Path, dict]:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
     bin_path = CACHE_DIR / "anemone_reef.bin"
@@ -749,12 +827,16 @@ def bake_reef_assets(force: bool = False) -> tuple[Path, Path, Path, dict]:
     n_bta = len(bta_g["rest_paths"])
     snk_g = _build_species_tentacles(anemones, "snakelocks", 8.0, (n_mag + n_bta) * 12, seed=8353)
     n_snk = len(snk_g["rest_paths"])
+    motes = _build_marine_snow(site.ground, (n_mag + n_bta + n_snk) * 12, count=420, seed=8461)
+    n_motes = len(motes["rest_paths"])
 
-    total_paths = n_mag + n_bta + n_snk
+    total_paths = n_mag + n_bta + n_snk + n_motes
     if total_paths * 12 > CYBRVYBE_META_BASE:
         raise RuntimeError(f"Total paths {total_paths} exceed CYBRVYBE_META_BASE slot cap!")
 
-    all_rest = np.concatenate([mag_g["rest_paths"], bta_g["rest_paths"], snk_g["rest_paths"]], axis=0)
+    all_rest = np.concatenate(
+        [mag_g["rest_paths"], bta_g["rest_paths"], snk_g["rest_paths"], motes["rest_paths"]], axis=0
+    )
     with bin_path.open("wb") as f:
         for patch in soil_patches:
             _write_chunk(
@@ -767,14 +849,15 @@ def bake_reef_assets(force: bool = False) -> tuple[Path, Path, Path, dict]:
         _write_mesh_chunk_uv(
             f, 5, columns["positions_mm"], columns["uvs"], columns["normals"], columns["tangents"], columns["colors"], columns["indices"]
         )
-        # Dynamic pages=6 (24x18) tentacle meshes matching culm.glsl species 6, 7, 8.
+        # Dynamic pages=6 (24x18) tentacle meshes matching culm.glsl species 6, 7, 8 + pages=2 marine snow motes (sp=9).
         _write_grass_chunks(f, 3, all_rest, mag_g["organs"], SCALE, ORIGIN)
         _write_grass_chunks(f, 6, all_rest, bta_g["organs"], SCALE, ORIGIN)
         _write_grass_chunks(f, 4, all_rest, snk_g["organs"], SCALE, ORIGIN)
+        _write_grass_chunks(f, 4, all_rest, motes["organs"], SCALE, ORIGIN)
 
     print(
         f"    Wrote {bin_path.name} ({bin_path.stat().st_size / (1024 * 1024):.1f} MiB, "
-        f"paths={total_paths}: {n_mag} magnifica + {n_bta} bubbletip + {n_snk} snakelocks) "
+        f"paths={total_paths}: {n_mag} magnifica + {n_bta} bubbletip + {n_snk} snakelocks + {n_motes} motes) "
         f"in {time.perf_counter() - t0:.2f}s",
         flush=True,
     )
@@ -818,7 +901,8 @@ def bake_reef_assets(force: bool = False) -> tuple[Path, Path, Path, dict]:
                 all_xyzt = np.zeros((total_paths, 12, 4), dtype=np.float32)
                 all_xyzt[:n_mag, :, :3] = m_xyz.astype(np.float32)
                 all_xyzt[n_mag : n_mag + n_bta, :, :3] = b_xyz.astype(np.float32)
-                all_xyzt[n_mag + n_bta :, :, :3] = s_xyz.astype(np.float32)
+                all_xyzt[n_mag + n_bta : n_mag + n_bta + n_snk, :, :3] = s_xyz.astype(np.float32)
+                all_xyzt[n_mag + n_bta + n_snk :, :, :3] = _mote_frame(motes, t_sec, surge)
                 pack_cybrvybe_nodes(all_xyzt).tofile(nf)
                 g_idx += 1
 
@@ -834,6 +918,7 @@ def bake_reef_assets(force: bool = False) -> tuple[Path, Path, Path, dict]:
         "n_magnifica": n_mag,
         "n_bubbletip": n_bta,
         "n_snakelocks": n_snk,
+        "n_motes": n_motes,
         "max_arc_length_rel_err": max_rel_err,
         "ground_npy": str(ground_path),
     }
@@ -849,15 +934,15 @@ def bake_reef_assets(force: bool = False) -> tuple[Path, Path, Path, dict]:
 def _shot_lighting(shot_name: str) -> tuple[float, ...]:
     """Return (sunX, sunY, sunZ, sunInt, sunR, sunG, sunB, envInt, envRotDeg, ev)."""
     if shot_name == "magnifica_crest":
-        return (0.26, 0.88, 0.40, 46000.0, 0.34, 0.80, 1.00, 1150.0, 0.0, 0.36)
+        return (0.26, 0.88, 0.40, 46000.0, 0.12, 0.64, 1.00, 1450.0, 0.0, 0.36)
     if shot_name == "bubble_tip_macro":
-        return (0.22, 0.86, 0.46, 48000.0, 0.82, 0.94, 1.00, 950.0, 0.0, 0.32)
+        return (0.22, 0.86, 0.46, 48000.0, 0.58, 0.88, 1.00, 1350.0, 0.0, 0.34)
     if shot_name == "reef_surge":
-        return (0.30, 0.88, 0.36, 48000.0, 0.36, 0.82, 1.00, 1150.0, 0.0, 0.36)
+        return (0.30, 0.88, 0.36, 48000.0, 0.12, 0.64, 1.00, 1450.0, 0.0, 0.36)
     if shot_name == "vortex_eddy":
-        return (0.18, 0.92, 0.34, 52000.0, 0.40, 0.84, 1.00, 1200.0, 0.0, 0.40)
+        return (0.18, 0.92, 0.34, 52000.0, 0.12, 0.64, 1.00, 1500.0, 0.0, 0.40)
     # deep_reef_dropoff
-    return (0.28, 0.88, 0.38, 44000.0, 0.30, 0.78, 1.00, 1100.0, 0.0, 0.28)
+    return (0.28, 0.88, 0.38, 46000.0, 0.12, 0.64, 1.00, 1450.0, 0.0, 0.30)
 
 
 def _camera_for_frame(
@@ -866,24 +951,24 @@ def _camera_for_frame(
     """Return (pos_xyz, target_xyz, focal_mm, f_stop, focus_dist_m)."""
     s = smooth01(u)
     if shot_name == "magnifica_crest":
-        # Full unobstructed hero framing from strobe-lit side showing fuchsia muscular column + billowing carpet vs sapphire ocean!
+        # Unobstructed hero arc from the wide-open cobalt drop-off side showing smooth fuchsia column + rounded canopy!
         yg = float(sample_grid(ground, HERO_MAG_MM[0], HERO_MAG_MM[1], HALF_EXTENT_MM)) * SCALE
         mx, _, mz = world_pt(HERO_MAG_MM[0], 0.0, HERO_MAG_MM[1])
-        ang = 2.65 - 0.58 * s  # front-left strobe-lit drop-off side looking cleanly past the column toward deep water
+        ang = -2.85 + 0.60 * s
         rad = 3.25 - 0.35 * s
-        pos = (mx + rad * math.cos(ang), yg + 0.72 + 0.26 * s, mz + rad * math.sin(ang))
-        tgt = (mx + 0.06, yg + 0.58, mz)
-        return pos, tgt, 40.0, 5.0, math.dist(pos, tgt)
+        pos = (mx + rad * math.cos(ang), yg + 0.54 + 0.26 * s, mz + rad * math.sin(ang))
+        tgt = (mx + 0.04, yg + 0.50, mz)
+        return pos, tgt, 38.0, 5.0, math.dist(pos, tgt)
 
     if shot_name == "bubble_tip_macro":
-        # Crisp f/6.3 macro showcasing all 3 BTA morphs: Emerald-Tip, Rose-Crimson globe, & Golden-Rose striated!
+        # Crisp f/6.3 macro centered on the non-overlapping 3-morph trio: Golden-Rose, Emerald-Tip & Rose-Crimson globe!
         yg = float(sample_grid(ground, HERO_BTA_MM[0], HERO_BTA_MM[1], HALF_EXTENT_MM)) * SCALE
         bx, _, bz = world_pt(HERO_BTA_MM[0], 0.0, HERO_BTA_MM[1])
-        ang = -0.32 + 0.48 * s
-        rad = 1.92 - 0.24 * s
-        pos = (bx + rad * math.sin(ang), yg + 1.18 - 0.10 * s, bz + rad * math.cos(ang))
-        tgt = (bx + 0.06, yg + 0.24, bz)
-        return pos, tgt, 54.0, 6.3, math.dist(pos, tgt) * 0.96
+        ang = -0.34 + 0.58 * s
+        rad = 2.48 - 0.30 * s
+        pos = (bx + rad * math.sin(ang), yg + 1.50 - 0.14 * s, bz + rad * math.cos(ang))
+        tgt = (bx, yg + 0.22, bz)
+        return pos, tgt, 46.0, 6.3, math.dist(pos, tgt) * 0.96
 
     if shot_name == "reef_surge":
         # Sweeping reef-wall tracking pass capturing all three species billowing together over craggy rock.

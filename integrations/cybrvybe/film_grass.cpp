@@ -410,9 +410,9 @@ int main(int argc, char** argv) {
     env.envMapRotationDeg = 0.0f;
     env.envMapPreserveRadiance = false;
     env.envMapAutoPeakDir = false;
-    env.fogDensity = (isAbyssal && !opt.clay) ? 0.040f : 0.0f;
-    env.fogHeightFalloff = isAbyssal ? 0.012f : 0.055f;
-    env.godRayStrength = isAbyssal ? 0.78f : 0.65f;
+    env.fogDensity = (isAbyssal && !opt.clay) ? 0.0060f : 0.0f;
+    env.fogHeightFalloff = isAbyssal ? 0.045f : 0.055f;
+    env.godRayStrength = isAbyssal ? 0.92f : 0.65f;
     env.hgG = 0.72f;
     if (!opt.hdriPath.empty()) {
         env.envMapPath = std::filesystem::absolute(opt.hdriPath).string();
