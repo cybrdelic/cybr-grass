@@ -73,6 +73,42 @@ vec3 cgSurfaceCaustics(vec3 worldPos, vec3 N, vec3 sunDir, float tm) {
 void applyBotanicalMicroDetail(HitSurface hit, vec3 V, inout SurfaceSample surf) {
     uint matId = hit.materialId;
     if (matId < 2u || matId > 11u) return;
+
+    uint cyberTag = (materials[matId].gltfAuthored >> 8u) & 255u;
+    if (cyberTag == 41u) {
+        float t = clamp(hit.uv.y - 20.0, 0.0, 1.0);
+        float micro = cgNoise(vec2(hit.uv.x * 26.0, t * 92.0));
+        float fadeC = 1.0 - smoothstep(4.0, 18.0, hit.t);
+        vec3 nC = safeNormalize(surf.normal + hit.bitangent * ((micro - 0.5) * 0.06 * fadeC), surf.normal);
+        if (dot(nC, hit.geomN) < 0.18) nC = safeNormalize(mix(hit.geomN, nC, 0.4), hit.geomN);
+        if (dot(nC, V) < 0.08) nC = safeNormalize(mix(nC, V, 0.22), hit.geomN);
+        surf.normal = nC;
+        if (matId == 4u) {
+            float band = smoothstep(0.76, 0.785, t) * (1.0 - smoothstep(0.865, 0.89, t));
+            surf.albedo = mix(surf.albedo, vec3(0.82, 0.66, 0.38), band);
+            surf.metallic = mix(surf.metallic, 0.92, band);
+            surf.roughness = mix(surf.roughness, 0.18, band);
+        }
+        float tipSmooth = smoothstep(0.85, 0.91, t);
+        surf.roughness = mix(surf.roughness, 0.08, tipSmooth);
+        float cPulse = clamp(hit.color.a, 0.0, 2.5);
+        if (cPulse > 0.002) {
+            surf.emissive += hit.color.rgb * (cPulse * cPulse * 3.8 * preExposureLMax());
+        }
+        return;
+    }
+    if (cyberTag == 42u) {
+        if (matId == 2u) {
+            vec2 tileP = abs(fract((hit.pos.xz - vec2(48.0, 0.0)) / 0.80) - 0.5);
+            float seamDist = 0.5 - max(tileP.x, tileP.y);
+            float seamFade = 1.0 - smoothstep(6.0, 20.0, hit.t);
+            float groove = (1.0 - smoothstep(0.004, 0.011, seamDist)) * seamFade;
+            surf.albedo *= mix(1.0, 0.45, groove);
+            surf.roughness = mix(surf.roughness, 0.58, groove);
+        }
+        return;
+    }
+
     if ((materials[matId].surfaceFlags & MAT_SF_VCOL_MASKS) != 0u) return;
 
     // Photoreal underwater coral-reef & Random-Walk SSS sea anemone shading mode.

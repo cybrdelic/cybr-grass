@@ -37,5 +37,6 @@ work/
 integrations/cybrvybe/vk_accel_blas.cpp
 integrations/cybrvybe/shaders/
 
-# Keep small showcase stills in media/
+# Keep small showcase stills and GIFs in media/
 !media/*.jpg
+!media/*.gif

@@ -30,7 +30,8 @@ void shootSurface(uint i, uint local, Stalk b) {
     bool magnifica = species == 6;
     bool bubbletip = species == 7;
     bool snakelocks = species == 8;
-    float splitT = (magnifica ? float(rows - 7) : float(rows - 6)) / float(rows - 1);
+    bool cyber = species == 9;
+    float splitT = (magnifica ? float(rows - 7) : cyber ? float(rows - 4) : float(rows - 6)) / float(rows - 1);
     float seam = (floor(seed * 19.) - 9.) / 21.;
     float crack = exp(-pow(abs((u - seam) * float(halfN - 1) * .54), 2.));
     float damaged = step(.54, age) * step(.5, seed);
@@ -38,7 +39,7 @@ void shootSurface(uint i, uint local, Stalk b) {
     float along = t - split * pow(t, 4.);
     if (ear) along = age;
     if (shaft) along = t;
-    if (magnifica || bubbletip || snakelocks) along = min(1., t / splitT);
+    if (magnifica || bubbletip || snakelocks || cyber) along = min(1., t / splitT);
 
     uint offset = uint(b.root.x + .5);
     RodPoints rods = RodPoints(pc.frameAddr);
@@ -69,12 +70,35 @@ void shootSurface(uint i, uint local, Stalk b) {
     vec3 face = normalize(cross(side, axis));
     vec3 p = origin.xyz, N = face;
     vec3 albedo = b.habit.rgb;
+    float emitAmp = 0.0;
     float y = t;
 
-    if (ear || shaft || magnifica || bubbletip || snakelocks) {
+    if (ear || shaft || magnifica || bubbletip || snakelocks || cyber) {
         float angle = float(idx) * 6.2831853 / float(width);
         vec3 radDir = cos(angle) * side + sin(angle) * face;
-        if (magnifica) {
+        if (cyber) {
+            // Precision carbon-clad optical filament with flared relay ferrule & glowing micro-lens tip.
+            float thetaCap = clamp((t - splitT) / (1. - splitT), 0., 1.) * 1.5707963;
+            float collarRing = (age > 0.5) ? (0.28 * exp(-pow((along - 0.87) / 0.032, 2.))) : 0.0;
+            float wShaft = w * (1.0 - 0.14 * along + collarRing);
+            float wRad = wShaft * max(.02, cos(thetaCap));
+            N = normalize(radDir * cos(thetaCap) + axis * sin(thetaCap));
+            p += radDir * wRad + axis * (wShaft * sin(thetaCap));
+            float pulseS = origin.w;
+            float pulseMag = abs(pulseS);
+            float tipZone = smoothstep(splitT - 0.16, splitT + 0.02, t);
+            float shaftGlow = smoothstep(0.08, 0.92, along) * smoothstep(0.18, 0.95, pulseMag) * 0.34;
+            float pilotTip = (0.16 + 0.10 * seed) * tipZone;
+            float tipFlash = tipZone * (1.32 * pulseMag);
+            emitAmp = clamp(pilotTip + shaftGlow + tipFlash, 0.0, 2.2);
+            vec3 warmC = mix(vec3(1.00, 0.44, 0.06), vec3(1.00, 0.88, 0.58), clamp(tipZone * pulseMag, 0.0, 1.0));
+            vec3 coolC = mix(vec3(0.06, 0.68, 1.00), vec3(0.76, 0.96, 1.00), clamp(tipZone * pulseMag, 0.0, 1.0));
+            vec3 pilotC = mix(vec3(1.00, 0.72, 0.38), vec3(0.36, 0.78, 1.00), smoothstep(0.35, 0.65, seed));
+            float activeW = smoothstep(0.04, 0.28, pulseMag);
+            albedo = mix(pilotC, (pulseS >= 0.0) ? warmC : coolC, activeW);
+            x = float(idx) / float(width);
+            y = 20.0 + t;
+        } else if (magnifica) {
             // H. magnifica soft fleshy finger tentacle with contraction rings, tip fullness & 1:1 hemispherical dome.
             float thetaCap = clamp((t - splitT) / (1. - splitT), 0., 1.) * 1.5707963;
             float fleshRings = 1. + .026 * sin(along * 46. + seed * 31.);
@@ -186,6 +210,6 @@ void shootSurface(uint i, uint local, Stalk b) {
     leaf.tangent = vec4(axis, 1.);
     leaf.u = x;
     leaf.v = y;
-    leaf.color = vec4(albedo, seed);
+    leaf.color = cyber ? vec4(albedo, emitAmp) : vec4(albedo, seed);
     pc.dst.v[i] = leaf;
 }

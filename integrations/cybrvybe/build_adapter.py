@@ -108,6 +108,23 @@ def _prepare_shaders(eng: Path, dst_shaders: Path) -> None:
     fx = _replace_required(fx, "max(0.25, sceneDepth)", "max(0.08, sceneDepth)", "scene_fx_prep.comp")
     fx_path.write_text(fx, encoding="utf-8")
 
+    # 7. Emit live animated cybernetic optical-fiber pulses (tag 41) in indirect reflections & GI bounces.
+    rt_path = dst_shaders / "rt_shared.glsl"
+    rt = rt_path.read_text(encoding="utf-8")
+    rt = _replace_required(
+        rt,
+        "        else surf.emissive += vec3(1.00, 0.24, 0.005) * 5600.0;\n    }\n    outFlags = materials[matId].flags;",
+        "        else surf.emissive += vec3(1.00, 0.24, 0.005) * 5600.0;\n    } else if (indTag == 41u) {\n        float cPulse = clamp(h.color.a, 0.0, 2.5);\n        surf.emissive += h.color.rgb * (cPulse * cPulse * 45600.0);\n    }\n    outFlags = materials[matId].flags;",
+        "rt_shared.glsl (resolveSurfaceIndirectByIdEx)",
+    )
+    rt = _replace_required(
+        rt,
+        "        else surf.emissive += vec3(1.00, 0.24, 0.005) * 5600.0;\n    }\n\n    float baseLod = log2(max(1.0, (h.t * 52.0) / max(240.0, float(uSettings.height))));",
+        "        else surf.emissive += vec3(1.00, 0.24, 0.005) * 5600.0;\n    } else if (indTag2 == 41u) {\n        float cPulse = clamp(h.color.a, 0.0, 2.5);\n        surf.emissive += h.color.rgb * (cPulse * cPulse * 45600.0);\n    }\n\n    float baseLod = log2(max(1.0, (h.t * 52.0) / max(240.0, float(uSettings.height))));",
+        "rt_shared.glsl (resolveSurfaceIndirect)",
+    )
+    rt_path.write_text(rt, encoding="utf-8")
+
 
 def main() -> int:
     eng = Path(

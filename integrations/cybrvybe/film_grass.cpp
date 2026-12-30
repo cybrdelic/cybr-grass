@@ -2,6 +2,7 @@
 #include "renderer/renderer.hpp"
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <stb_image.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -17,8 +18,10 @@ using namespace aether;
 
 namespace {
 
+constexpr u32 kMatSfTriplanar = 1u << 0;
 constexpr u32 kMatSfvColMasks = 1u << 4;
 constexpr u32 kMatSfMacroBreakup = 1u << 5;
+constexpr u32 kMatSfUseOrmAo = 1u << 6;
 
 struct CliOptions {
     std::string trackPath;
@@ -30,6 +33,7 @@ struct CliOptions {
     int debugView = 0;
     std::string nodesPath;
     std::string hdriPath;
+    std::string texDir;
     UpscalerMode upscaler = UpscalerMode::DLSS_RR;
     f32 renderScale = 1.0f;
     std::string style = "organic";
@@ -53,12 +57,14 @@ bool parseArgs(int argc, char** argv, CliOptions& opt) {
             opt.renderScale = std::clamp(std::stof(argv[++i]), 0.50f, 1.00f);
         } else if (a == "--style" && i + 1 < argc) {
             opt.style = argv[++i];
-            if (opt.style != "organic" && opt.style != "prism" && opt.style != "abyssal") {
+            if (opt.style != "organic" && opt.style != "prism" && opt.style != "abyssal" && opt.style != "cyber") {
                 std::cerr << "Unknown --style value: " << opt.style << std::endl;
                 return false;
             }
         } else if (a == "--bounces" && i + 1 < argc) {
             opt.maxBounces = std::clamp(std::stoi(argv[++i]), 1, 8);
+        } else if (a == "--tex-dir" && i + 1 < argc) {
+            opt.texDir = argv[++i];
         } else if (a == "--clay") {
             opt.clay = true;
         } else if (a == "--direct-frame") {
@@ -315,6 +321,156 @@ void addAbyssalReefLights(Scene& scene) {
     addPoint({48.8f, 2.80f, -2.20f}, 1.30f, {0.68f, 0.92f, 1.00f}, 52000.0f); // Rear-overhead backlight driving Random-Walk SSS
 }
 
+i32 loadTex2D(Scene& scene, const std::filesystem::path& path, bool srgb) {
+    if (!std::filesystem::is_regular_file(path)) return -1;
+    int w = 0, h = 0, n = 0;
+    stbi_uc* data = stbi_load(path.string().c_str(), &w, &h, &n, 4);
+    if (!data || w <= 0 || h <= 0) {
+        if (data) stbi_image_free(data);
+        std::cerr << "Warning: failed to decode texture: " << path << std::endl;
+        return -1;
+    }
+    TextureData td{};
+    td.name = path.filename().string();
+    td.width = static_cast<u32>(w);
+    td.height = static_cast<u32>(h);
+    td.mipLevels = 1;
+    td.srgb = srgb;
+    td.format = TextureFormat::RGBA8;
+    td.pixels.assign(data, data + static_cast<size_t>(w) * static_cast<size_t>(h) * 4ull);
+    stbi_image_free(data);
+    return scene.addTexture(std::move(td));
+}
+
+void configureCyberMaterials(Scene& scene, const std::string& texDirStr) {
+    const std::filesystem::path texDir = texDirStr;
+    const bool useTex = !texDirStr.empty() && std::filesystem::is_directory(texDir);
+    int loadedTex = 0;
+    auto load = [&](const std::string& fname, bool srgb) -> i32 {
+        if (!useTex) return -1;
+        i32 id = loadTex2D(scene, texDir / fname, srgb);
+        if (id >= 0) ++loadedTex;
+        return id;
+    };
+
+    const i32 flAlb = load("cyber_floor_albedo.png", true);
+    const i32 flNrm = load("cyber_floor_normal.png", false);
+    const i32 flOrm = load("cyber_floor_orm.png", false);
+
+    // 0: Dark slate fallback
+    scene.addMaterial(materials::makeMatte("CyberSlate", {0.03f, 0.035f, 0.045f}, 0.65f));
+    // 1: Optical quartz glass
+    scene.addMaterial(materials::makeGlass("CyberQuartz", {0.92f, 0.96f, 1.0f}, 0.015f, 1.54f));
+    // 2: Dark honed-basalt / brushed-titanium architectural gallery floor (tag 42)
+    {
+        MaterialEntry m = materials::makeClearcoat(
+            "CyberFloor",
+            (flAlb >= 0) ? glm::vec3(0.95f, 0.96f, 1.0f) : glm::vec3(0.055f, 0.062f, 0.076f),
+            (flOrm >= 0) ? 1.0f : 0.22f,
+            0.42f,
+            0.065f
+        );
+        m.gpu.metallic = 0.42f;
+        m.gpu.ior = 1.52f;
+        m.gpu.gltfAuthored = 42u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        if (flAlb >= 0) {
+            m.gpu.albedoTex = flAlb;
+            m.gpu.normalTex = flNrm;
+            m.gpu.mrTex = flOrm;
+            m.gpu.occlusionTex = flOrm;
+            m.gpu.aoStrength = 0.85f;
+            m.gpu.normalStrength = 0.95f;
+            m.gpu.triplanarScale = 0.85f;
+            m.gpu.triplanarSharpness = 6.0f;
+            m.gpu.surfaceFlags |= kMatSfTriplanar | kMatSfUseOrmAo;
+        }
+        scene.addMaterial(std::move(m));
+    }
+    // 3: Sleek dark obsidian-carbon optical filament (tag 41)
+    {
+        MaterialEntry m = materials::makeClearcoat("CyberFiber", {0.026f, 0.030f, 0.040f}, 0.26f, 0.62f, 0.08f);
+        m.gpu.metallic = 0.34f;
+        m.gpu.ior = 1.54f;
+        m.gpu.gltfAuthored = 41u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+    // 4: Taller hero relay conductor w/ brushed champagne-gold collar band (tag 41)
+    {
+        MaterialEntry m = materials::makeClearcoat("CyberHeroRelay", {0.042f, 0.046f, 0.058f}, 0.22f, 0.55f, 0.07f);
+        m.gpu.metallic = 0.56f;
+        m.gpu.ior = 1.56f;
+        m.gpu.gltfAuthored = 41u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+    // 5: Machined anodized-titanium circular containment collar & stage rim (tag 42)
+    {
+        MaterialEntry m = materials::makeMetal("CyberPlinthTrim", {0.085f, 0.092f, 0.108f}, 0.20f, ProceduralMaterialType::None, 1.0f, 0.45f);
+        m.gpu.metallic = 0.84f;
+        m.gpu.gltfAuthored = 42u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+    std::cout << "CYBER_TEXTURES loaded=" << loadedTex << " dir=" << (useTex ? texDirStr : "<none>") << std::endl;
+}
+
+void updateCyberLights(Scene& scene, f32 tSec) {
+    auto& lights = scene.dynamicLights();
+    lights.clear();
+
+    auto addSpot = [&](glm::vec3 pos, f32 radius, glm::vec3 aimTarget, f32 innerDeg, f32 outerDeg,
+                       glm::vec3 color, f32 intensity, f32 maxRange) {
+        DynamicLightGPU dl{};
+        dl.posRadius = glm::vec4(pos, radius);
+        dl.colorIntensity = glm::vec4(color, intensity);
+        dl.dirSpot = glm::vec4(glm::normalize(aimTarget - pos), std::cos(glm::radians(outerDeg)));
+        dl.spotParams = glm::vec4(std::cos(glm::radians(innerDeg)), maxRange, 1.0f, 0.0f);
+        lights.push_back(dl);
+    };
+    auto addPoint = [&](glm::vec3 pos, f32 radius, glm::vec3 color, f32 intensity, f32 maxRange) {
+        DynamicLightGPU dl{};
+        dl.posRadius = glm::vec4(pos, radius);
+        dl.colorIntensity = glm::vec4(color, intensity);
+        dl.dirSpot = glm::vec4(0.0f, -1.0f, 0.0f, -2.0f);
+        dl.spotParams = glm::vec4(0.0f, maxRange, 0.0f, 0.0f);
+        lights.push_back(dl);
+    };
+
+    constexpr f32 kOriginX = 48.0f;
+    constexpr f32 kScale = 0.008f;
+    constexpr f32 kWx = 0.82112f; // 0.82 / hypot(0.82, 0.57)
+    constexpr f32 kWz = 0.57075f; // 0.57 / hypot(0.82, 0.57)
+
+    // 1-2. Sculpted architectural studio rim spotlights etching dark carbon silhouettes
+    addSpot({kOriginX - 4.4f, 5.1f, -3.6f}, 0.85f, {kOriginX, 0.9f, 0.0f}, 24.0f, 48.0f,
+            {0.48f, 0.72f, 1.00f}, 86000.0f, 22.0f);
+    addSpot({kOriginX + 4.8f, 4.6f, 3.2f}, 0.90f, {kOriginX, 0.85f, 0.0f}, 26.0f, 52.0f,
+            {1.00f, 0.82f, 0.62f}, 62000.0f, 22.0f);
+
+    // 3-4. Warm amber-gold synaptic wavefront crests (synchronized to Python solver phase!)
+    auto wrapWave = [](f32 x) {
+        f32 m = std::fmod(x, 840.0f);
+        if (m < 0.0f) m += 840.0f;
+        return m - 420.0f;
+    };
+    const f32 c1Mm = wrapWave(tSec * 155.0f + 420.0f);
+    const f32 c2Mm = wrapWave(tSec * 155.0f);
+    addPoint({kOriginX + kScale * kWx * c1Mm, 1.38f, kScale * kWz * c1Mm}, 0.34f,
+             {1.00f, 0.52f, 0.12f}, 36000.0f, 9.5f);
+    addPoint({kOriginX + kScale * kWx * c2Mm, 1.38f, kScale * kWz * c2Mm}, 0.34f,
+             {1.00f, 0.50f, 0.10f}, 30000.0f, 9.5f);
+
+    // 5-6. Cool cryo-cyan electromagnetic dipole eye & trailing ripple light
+    const f32 dxMm = 190.0f * std::sin(tSec * 0.62f);
+    const f32 dzMm = 145.0f * std::sin(tSec * 1.24f + 0.45f);
+    addPoint({kOriginX + kScale * dxMm, 1.22f, kScale * dzMm}, 0.30f,
+             {0.10f, 0.78f, 1.00f}, 38000.0f, 9.0f);
+    addPoint({kOriginX - kScale * 0.65f * dxMm, 1.12f, -kScale * 0.65f * dzMm}, 0.32f,
+             {0.08f, 0.66f, 1.00f}, 20000.0f, 8.5f);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -322,7 +478,7 @@ int main(int argc, char** argv) {
     if (!parseArgs(argc, argv, opt)) {
         std::cerr << "Usage: " << argv[0]
                   << " <track.txt> <width> <height> <spp> <out.rgba> <meadow.bin> <debugView> <wind.nodes> [hdri_path]"
-                  << " [--upscaler rr|sr|tsr] [--scale 1.0] [--style organic|prism|abyssal] [--bounces N] [--clay] [--direct-frame] [--no-tiling]\n";
+                  << " [--upscaler rr|sr|tsr] [--scale 1.0] [--style organic|prism|abyssal|cyber] [--bounces N] [--tex-dir <dir>] [--clay] [--direct-frame] [--no-tiling]\n";
         return 1;
     }
     if (opt.spp != 1) {
@@ -332,13 +488,17 @@ int main(int argc, char** argv) {
 
     const bool isPrism = (opt.style == "prism");
     const bool isAbyssal = (opt.style == "abyssal");
-    const u32 maxBounces = (opt.maxBounces > 0) ? static_cast<u32>(opt.maxBounces) : ((isPrism || isAbyssal) ? 2u : 3u);
+    const bool isCyber = (opt.style == "cyber");
+    const u32 maxBounces = (opt.maxBounces > 0) ? static_cast<u32>(opt.maxBounces) : ((isPrism || isAbyssal || isCyber) ? 3u : 3u);
 
     Scene scene;
+    scene.clear();
     if (isPrism && !opt.clay) {
         configurePrismMaterials(scene);
     } else if (isAbyssal && !opt.clay) {
         configureAbyssalMaterials(scene);
+    } else if (isCyber && !opt.clay) {
+        configureCyberMaterials(scene, opt.texDir);
     } else {
         configureMaterials(scene, opt.clay);
     }
@@ -380,13 +540,13 @@ int main(int argc, char** argv) {
         }
         computeBounds(m);
         const f32 spanX = m.aabbMax.x - m.aabbMin.x;
-        // Skip the wide bare horizon skirt in tiled meadow modes; allow continuous outer reef drop-off walls in abyssal mode.
-        if (!isAbyssal && spanX >= 12.0f) {
+        // Skip the wide bare horizon skirt in tiled meadow modes; allow continuous outer walls in abyssal & cyber modes.
+        if (!isAbyssal && !isCyber && spanX >= 12.0f) {
             continue;
         }
         const bool isAnemoneColumn = isAbyssal && (h[0] == 5u);
         const bool isStaticAbyssal = isAbyssal && (h[0] <= 2u || h[0] == 5u || h[0] >= 10u);
-        const bool isDynamic = isAbyssal ? !isStaticAbyssal : (h[0] >= 3u);
+        const bool isDynamic = isCyber ? (h[0] == 3u || h[0] == 4u) : (isAbyssal ? !isStaticAbyssal : (h[0] >= 3u));
         if (isDynamic) {
             m.dynamic = true;
             m.deform.kind = 8;
@@ -442,10 +602,10 @@ int main(int argc, char** argv) {
     env.envMapRotationDeg = 0.0f;
     env.envMapPreserveRadiance = false;
     env.envMapAutoPeakDir = false;
-    env.fogDensity = (isAbyssal && !opt.clay) ? 0.014f : 0.0f;
-    env.fogHeightFalloff = isAbyssal ? 0.032f : 0.055f;
+    env.fogDensity = (isCyber && !opt.clay) ? 0.016f : ((isAbyssal && !opt.clay) ? 0.014f : 0.0f);
+    env.fogHeightFalloff = isCyber ? 0.14f : (isAbyssal ? 0.032f : 0.055f);
     env.godRayStrength = isAbyssal ? 0.55f : 0.65f;
-    env.hgG = isAbyssal ? 0.76f : 0.72f;
+    env.hgG = isCyber ? 0.70f : (isAbyssal ? 0.76f : 0.72f);
     if (!opt.hdriPath.empty()) {
         env.envMapPath = std::filesystem::absolute(opt.hdriPath).string();
     }
@@ -454,6 +614,8 @@ int main(int argc, char** argv) {
         addPrismJewelLights(scene);
     } else if (isAbyssal && !opt.clay) {
         addAbyssalReefLights(scene);
+    } else if (isCyber && !opt.clay) {
+        updateCyberLights(scene, 0.0f);
     }
 
     RendererSettings settings;
@@ -463,28 +625,32 @@ int main(int argc, char** argv) {
     settings.hdrOutputEnabled = false;
     settings.dlssFrameGenEnabled = false;
     settings.fireParticlesEnabled = false;
-    settings.volumetricEnabled = isAbyssal && !opt.clay;
-    settings.bloomEnabled = isAbyssal && !opt.clay;
-    settings.bloomStrength = isAbyssal ? 0.012f : 0.014f;
+    settings.volumetricEnabled = (isAbyssal || isCyber) && !opt.clay;
+    settings.bloomEnabled = (isAbyssal || isCyber) && !opt.clay;
+    settings.bloomStrength = isCyber ? 0.022f : (isAbyssal ? 0.012f : 0.014f);
     settings.dispersionEnabled = true;
     settings.restirDIEnabled = true;
     settings.radianceCacheEnabled = true;
     settings.restirGIEnabled = false;
     settings.denoiserEnabled = true;
     settings.dofEnabled = true;
+    settings.filmGrainEnabled = isCyber && !opt.clay;
+    settings.filmGrainStrength = isCyber ? 0.0045f : 0.0f;
+    settings.chromaticAberrationEnabled = isCyber && !opt.clay;
+    settings.chromaticAberration = isCyber ? 0.0007f : 0.0f;
     settings.vignetteEnabled = !opt.clay;
-    settings.vignetteStrength = isAbyssal ? 0.24f : (isPrism ? 0.18f : 0.16f);
+    settings.vignetteStrength = isCyber ? 0.24f : (isAbyssal ? 0.24f : (isPrism ? 0.18f : 0.16f));
     settings.motionBlurEnabled = !opt.clay;
     settings.motionBlurStrength = 0.14f;
     settings.colorGradingEnabled = !opt.clay;
-    settings.colorTemperature = isAbyssal ? 0.02f : (isPrism ? -0.04f : 0.05f);
+    settings.colorTemperature = isCyber ? 0.00f : (isAbyssal ? 0.02f : (isPrism ? -0.04f : 0.05f));
     settings.colorTint = 0.0f;
-    settings.colorContrast = isAbyssal ? 1.12f : (isPrism ? 1.18f : 1.06f);
-    settings.colorSaturation = isAbyssal ? 1.14f : (isPrism ? 1.28f : 1.10f);
-    settings.sharpenStrength = isPrism ? 0.26f : 0.22f;
+    settings.colorContrast = isCyber ? 1.08f : (isAbyssal ? 1.12f : (isPrism ? 1.18f : 1.06f));
+    settings.colorSaturation = isCyber ? 1.12f : (isAbyssal ? 1.14f : (isPrism ? 1.28f : 1.10f));
+    settings.sharpenStrength = isCyber ? 0.24f : (isPrism ? 0.26f : 0.22f);
     settings.maxBounces = maxBounces;
     settings.atrousPasses = (opt.upscaler == UpscalerMode::DLSS_RR) ? 0u : 4u;
-    settings.toneMapper = ToneMapperMode::AgX;
+    settings.toneMapper = (isCyber && !opt.clay) ? ToneMapperMode::ACES : ToneMapperMode::AgX;
     settings.upscalerMode = opt.upscaler;
     settings.renderScale = opt.renderScale;
     settings.debugView = static_cast<DebugViewMode>(opt.debugView);
@@ -550,6 +716,9 @@ int main(int argc, char** argv) {
 
         const int key = opt.directFrame ? static_cast<int>(std::lround(time)) : static_cast<int>(std::lround(time * 60.0f));
         readFrame(field, key, cropFrame);
+        if (isCyber && !opt.clay) {
+            updateCyberLights(sc, time / 24.0f);
+        }
         for (auto& m : sc.meshes()) {
             if (m.dynamic) {
                 if (!m.deform.ready) {

@@ -2,13 +2,52 @@
 
 **Standalone ecological grass modeling, closed-manifold botany, 72 Hz reduced-order wind & lodging solvers, GPU CUDA aerial sward renderer, and Vulkan GLSL foliage shader pack.**
 
-Extracted from [`cybrvybe-first-light`](../first-light) into a clean, self-contained repository with **zero mandatory dependency on `cybrvybe-engine`**, zero fire/water/audio subsystems, and zero hardcoded artwork.
+Extracted from `cybrvybe-first-light` into a clean, self-contained repository with **zero mandatory dependency on `cybrvybe-engine`**, zero fire/water/audio subsystems, and zero hardcoded artwork.
 
 ---
 
-## Showcase
+## Animated Showcase Gallery
 
-All stills below were rendered directly by `cybr-grass` (standalone CUDA + Python/NumPy/OpenCV, `1280 × 640` 2×2 supersampled):
+### Cybernetic Fiber-Optic / Neural Pulse Field — CybrVybe RT + DLSS 4.5 RR
+
+`18,200` optical filaments (`17,200` fine + `1,000` hero relay spires with brushed champagne-gold ferrules), `2,624,001` vertices / `5,173,120` triangles, 3-bounce hardware ray tracing + NVIDIA DLSS 4.5 Ray Reconstruction (`960×540 → 1920×1080`, `24 fps`, `360` master frames / `390` incl. preroll). Measured on GPU: `355.59 ms` avg (`2.81 fps`, p95 `588.34 ms`); coupled elastic-rod wave bake: max arc-length error `4.85e-15`, floor penetration `0.000 mm`.
+
+| **Dipole Parting** | **Floor Reflection Glide** |
+|---|---|
+| ![Cybernetic dipole parting wave](media/cyber_dipole_parting.gif) | ![Cybernetic floor reflection glide](media/cyber_floor_reflection.gif) |
+| Live electromagnetic dipole eye parting dark filaments with amber-gold & cryo-cyan core pulses | Honed-basalt floor reflections & beveled anodized-titanium containment ring |
+
+![Cybernetic Fiber-Optic RT+RR 6-panel contact sheet](media/cyber_contact_sheet.jpg)
+
+---
+
+### Photoreal Organic Meadow — CybrVybe RT + DLSS 4.5 RR
+
+Multi-species botanical meadow rendered with hardware ray tracing, volumetric haze, optical bokeh DoF, and DLSS 4.5 Ray Reconstruction (`examples/06_cybrvybe_rt_rr_kino.py`).
+
+| **Wind Wave Sweep** | **Spiral Lodging Pattern** |
+|---|---|
+| ![Organic meadow wind wave](media/organic_meadow_wind.gif) | ![Organic meadow spiral lodging](media/organic_meadow_spiral.gif) |
+| Coupled reduced-order wind propagation across closed-manifold blades | Generic SDF lodging & recovery with root-anchored blades |
+
+![Organic meadow RT+RR contact sheet](media/kino_contact_sheet.jpg)
+
+---
+
+### Standalone CUDA 22M-Blade Simulations
+
+Rendered directly by `cybr-grass` CUDA binaries with **zero `cybrvybe-engine` dependency**:
+
+| **Radial Shockwave (`cybr_grass_shock`)** | **Fold Vault (`cybr_grass_fold`)** |
+|---|---|
+| ![CUDA grass radial shockwave](media/cuda_shockwave.gif) | ![CUDA grass fold vault](media/cuda_fold_vault.gif) |
+| Propagating impulse wave across dense elastic blades | High-curvature fold & elastic canopy rebound |
+
+---
+
+### CUDA Aerial Sward, Ecological Model & Botanical Studies
+
+Static renders produced directly by standalone CUDA + Python/NumPy/OpenCV (`1280 × 640` 2×2 supersampled) plus variation showcase plates (`examples/05_variation_showcase.py`):
 
 | **Aerial Sward (`cybr_grass_sward`)** — `53.6 ms/frame` | **Advected Crosswind (`cybr_grass_crosswind`)** — `81.4 ms/frame` |
 |---|---|
@@ -19,6 +58,11 @@ All stills below were rendered directly by `cybr-grass` (standalone CUDA + Pytho
 |---|---|
 | ![Clay geometry inspection](media/aerial_clay.jpg) | ![56-day hydrological competition and biomass map](media/ecological_site.jpg) |
 | Albedo, transmission, and haze stripped for geometry density & wind-wave inspection | Runoff, moisture, humus, compaction clearing, and 3,452 living sites across 3 species |
+
+| **Closed-Manifold Botanical Anatomy** | **Aerial Lodging Imprints** |
+|---|---|
+| ![Closed-manifold botanical anatomy showcase](media/showcase_botany_anatomy.jpg) | ![Aerial SDF lodging imprints showcase](media/showcase_aerial_imprints.jpg) |
+| Paired-edge 2-manifold grass blades, culms, tillers, clover, and wildflowers | Procedural ring, trail, and mask SDF lodging patterns over the CUDA field |
 
 ---
 
@@ -65,6 +109,14 @@ python examples/03_cuda_aerial_sward.py --width 1280 --media-dir media
 
 # Optional Blender 4.x Cycles macro grass & dew study
 blender --background --python examples/04_blender_macro_dew.py -- --save
+
+# Six-grid variation showcase (botanical anatomy, SDF imprints, species & wind states)
+python examples/05_variation_showcase.py
+
+# Optional CybrVybe RT + DLSS 4.5 RR showcases (requires local cybrvybe-engine & film-grass.exe)
+python integrations/cybrvybe/build_adapter.py
+python examples/06_cybrvybe_rt_rr_kino.py --mode master --upscaler rr --scale 0.50 --bounces 3
+python examples/09_cybernetic_fiber_optic_field.py --mode master --upscaler rr --scale 0.50 --bounces 3
 ```
 
 ### 4. CLI shortcuts
