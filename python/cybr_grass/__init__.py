@@ -22,12 +22,16 @@ from .export import (
 )
 from .motion_design import (
     DEFAULT_FOCUS_PAIRS,
+    DEFAULT_RELAY_CHANNELS,
     apply_cinema_halation,
     compose_focus_frame,
+    compose_relay_frame,
     encode_muxed_video,
     focus_pane_cues,
     pchip_speed_ramp,
     project_world_to_screen,
+    relay_channel_rect,
+    relay_cue_events,
 )
 from .sound import (
     RATE as AUDIO_RATE,
@@ -72,6 +76,7 @@ __all__ = [
     "__version__",
     "AUDIO_RATE",
     "DEFAULT_FOCUS_PAIRS",
+    "DEFAULT_RELAY_CHANNELS",
     "LOD_RES",
     "VALID_MODES",
     "CameraPose",
@@ -88,6 +93,7 @@ __all__ = [
     "build_soil_mesh",
     "comb_blades",
     "compose_focus_frame",
+    "compose_relay_frame",
     "encode_muxed_video",
     "equal_power_pan",
     "evaluate_closed_blade_mesh",
@@ -118,6 +124,8 @@ __all__ = [
     "pose_to_basis",
     "press_path_step",
     "project_world_to_screen",
+    "relay_channel_rect",
+    "relay_cue_events",
     "render_aerial",
     "ring_indices",
     "rotate_bank_vector",

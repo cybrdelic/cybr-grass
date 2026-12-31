@@ -1,4 +1,4 @@
-"""Verify standalone sound synthesis and Codex-style motion design primitives."""
+"""Verify standalone tactile sound synthesis and Codex-style motion design primitives."""
 
 from pathlib import Path
 
@@ -6,11 +6,14 @@ import numpy as np
 from scipy.io import wavfile
 
 from cybr_grass.motion_design import (
+    RELAY_DARK,
     apply_cinema_halation,
     compose_focus_frame,
+    compose_relay_frame,
     focus_pane_cues,
     pchip_speed_ramp,
     project_world_to_screen,
+    relay_cue_events,
 )
 from cybr_grass.sound import (
     RATE,
@@ -62,13 +65,30 @@ def test_reverb_and_soundtrack_generation(tmp_path: Path):
     }
     wav_path = tmp_path / "mobius_test.wav"
     cues = focus_pane_cues()
-    stats = synthesize_mobius_soundtrack(telemetry, 4.0, wav_path, pane_cues=cues[:2])
+    stats = synthesize_mobius_soundtrack(
+        telemetry,
+        4.0,
+        wav_path,
+        pane_cues=cues[:2],
+        cut_times=[1.6, 3.1],
+        whoosh_cues=[(2.0, -0.5, 0.5)],
+    )
     assert wav_path.is_file()
     sr, pcm = wavfile.read(wav_path)
     assert sr == RATE and pcm.shape == (4 * RATE, 2) and pcm.dtype == np.int16
+    assert stats["mode"] == "procedural_tactile"
     assert -6.0 <= stats["peak_dbfs"] <= -2.0
-    assert -24.0 <= stats["rms_dbfs"] <= -13.0
-    assert stats["collision_count"] == 2 and stats["pane_cue_count"] == 2
+    assert -22.0 <= stats["rms_dbfs"] <= -13.0
+    assert stats["collision_count"] == 2
+    assert stats["cut_count"] == 2
+    assert stats["whoosh_count"] == 1
+    assert stats["pane_cue_count"] == 2
+
+    # Ensure zero pure dominant sine spikes (peak FFT bin energy < 5% of total broadband energy).
+    mono = pcm.astype(np.float64).mean(axis=1)
+    power = np.abs(np.fft.rfft(mono * np.hanning(len(mono)))) ** 2
+    peak_ratio = float(np.max(power) / max(1.0e-12, float(np.sum(power))))
+    assert peak_ratio < 0.05, f"Soundtrack dominated by pure tonal spike: {peak_ratio:.4f}"
 
 
 def test_pchip_projection_halation_and_focus_compositor():
@@ -93,3 +113,33 @@ def test_pchip_projection_halation_and_focus_compositor():
     comp = compose_focus_frame(main, insets, frame_idx=96, n_frames=360, fps=24.0, amber_pan=-0.35, cyan_pan=0.45, sim_t=3.5, speed_mult=0.42)
     assert comp.shape == (1080, 1920, 3) and comp.dtype == np.uint8
     assert int(np.max(comp)) > 150 and int(np.min(comp)) < 30
+
+
+def test_breath_relay_compositor_and_cues():
+    cues = relay_cue_events(15.0)
+    assert len(cues) >= 6
+    assert all(0.0 <= t < 15.0 and -1.0 <= p <= 1.0 for t, p in cues)
+
+    feeds = {
+        "hero": np.full((1080, 1920, 3), (38, 44, 52), dtype=np.uint8),
+        "macro": np.full((540, 960, 3), (40, 120, 220), dtype=np.uint8),
+        "rider": np.full((540, 960, 3), (200, 160, 60), dtype=np.uint8),
+        "portal": np.full((540, 960, 3), (120, 80, 180), dtype=np.uint8),
+        "floor": np.full((540, 960, 3), (60, 90, 95), dtype=np.uint8),
+        "eclipse": np.full((540, 960, 3), (110, 110, 140), dtype=np.uint8),
+    }
+
+    # Full-bleed hero frame before Relay zoom-out (t = 10/24 = 0.42s <= 1.50s)
+    opening = compose_relay_frame(feeds, frame_idx=10, n_frames=360, fps=24.0, collision_times=[5.4])
+    assert opening.shape == (1080, 1920, 3) and opening.dtype == np.uint8
+    assert np.array_equal(opening, feeds["hero"])
+
+    # Mid-relay multi-aperture parallax frame (t = 180/24 = 7.50s)
+    mid = compose_relay_frame(feeds, frame_idx=180, n_frames=360, fps=24.0, collision_times=[7.52])
+    assert mid.shape == (1080, 1920, 3) and mid.dtype == np.uint8
+    # Contains dark negative space, bright network labels/tracers, and distinct multi-feed colors
+    assert int(np.min(mid)) <= RELAY_DARK[2] + 10
+    assert int(np.max(mid)) >= 200
+    assert not np.array_equal(mid, feeds["hero"])
+    assert np.any((mid[:, :, 2] > 180) & (mid[:, :, 0] < 90))   # molten amber macro/tracer present
+    assert np.any((mid[:, :, 0] > 180) & (mid[:, :, 2] < 100))  # cryo-cyan rider/tracer present
