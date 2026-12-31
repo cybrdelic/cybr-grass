@@ -180,10 +180,11 @@ void applyBotanicalMicroDetail(HitSurface hit, vec3 V, inout SurfaceSample surf)
         if (matId == 3u) {
             // Physical velvet micro-pile directional sheen driven by lodging crush mask (zero emission)
             float crush = clamp(hit.color.a, 0.0, 1.0);
-            surf.roughness = mix(0.68, 0.22, crush);
-            surf.sheen = mix(0.25, 0.92, crush);
-            surf.clearcoat = 0.28 * crush;
-            surf.clearcoatRoughness = 0.24;
+            float ndv = max(0.0, dot(surf.normal, V));
+            float rimSheen = pow(1.0 - ndv, 3.0) * (0.25 + 0.75 * crush);
+            surf.albedo = mix(surf.albedo, surf.albedo * 1.45 + vec3(0.045, 0.060, 0.088), rimSheen * 0.55);
+            surf.roughness = mix(0.76, 0.22, crush);
+            surf.metallic = mix(0.0, 0.14, crush);
         } else if (matId == 2u) {
             float weave = cgNoise((hit.pos.xz - vec2(48.0, 0.0)) * 28.0);
             surf.albedo *= (0.84 + 0.30 * weave);
