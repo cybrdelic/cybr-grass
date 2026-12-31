@@ -143,36 +143,71 @@ void applyBotanicalMicroDetail(HitSurface hit, vec3 V, inout SurfaceSample surf)
         return;
     }
     if (cyberTag == 44u) {
-        if (matId == 3u) {
-            // Hanging brushed anodized aluminum & champagne-gold metallic ribbons
-            float gLong = cgNoise(vec2(hit.uv.x * 18.0, (hit.uv.y - 24.0) * 120.0));
-            float fadeR = 1.0 - smoothstep(10.0, 34.0, hit.t);
-            vec3 nR = safeNormalize(surf.normal + hit.bitangent * ((gLong - 0.5) * 0.04 * fadeR), surf.normal);
+        if (matId == 3u || matId == 4u) {
+            // Satin brushed stainless-silver & champagne-nickel hanging architectural rods
+            float gLong = cgNoise(vec2(hit.uv.x * 20.0, (hit.uv.y - 24.0) * 140.0));
+            float fadeR = 1.0 - smoothstep(14.0, 42.0, hit.t);
+            vec3 nR = safeNormalize(surf.normal + hit.bitangent * ((gLong - 0.5) * 0.028 * fadeR), surf.normal);
             if (dot(nR, hit.geomN) < 0.20) nR = safeNormalize(mix(hit.geomN, nR, 0.5), hit.geomN);
             surf.normal = nR;
-            surf.roughness = mix(0.12, 0.24, gLong);
-            surf.metallic = 0.92;
+            surf.roughness = mix(0.15, 0.23, gLong);
+            surf.metallic = (matId == 4u) ? 0.91 : 0.89;
         } else if (matId == 2u) {
-            // Damp dark slate courtyard pavers with organic wet reflection patches
+            // Dark charcoal architectural slate pavers with mirror-glossy standing rain puddles
             vec2 wp = hit.pos.xz - vec2(48.0, 0.0);
-            vec2 tile = abs(fract(wp / 1.20) - 0.5);
-            float seamDist = 0.5 - max(tile.x, tile.y);
-            float seamFade = 1.0 - smoothstep(12.0, 36.0, hit.t);
-            float groove = (1.0 - smoothstep(0.003, 0.009, seamDist)) * seamFade;
-            float puddle = smoothstep(0.44, 0.68, cgNoise(wp * 0.34 + vec2(3.1, 7.4)) * 0.70 + cgNoise(wp * 0.95) * 0.30);
-            float slate = cgNoise(wp * 3.8);
-            surf.albedo *= mix(1.0, 0.45, groove) * mix(1.0, 0.62, puddle);
-            surf.roughness = clamp(mix(mix(0.22, 0.32, slate), 0.04, puddle), 0.04, 0.38);
-            surf.roughness = mix(surf.roughness, 0.62, groove);
+            vec2 tileIdx = floor(wp / 0.90);
+            vec2 tileUV = abs(fract(wp / 0.90) - 0.5);
+            float seamDist = 0.5 - max(tileUV.x, tileUV.y);
+            float seamFade = 1.0 - smoothstep(14.0, 42.0, hit.t);
+            float groove = (1.0 - smoothstep(0.004, 0.011, seamDist)) * seamFade;
+            float tileTone = 0.78 + 0.42 * cgHash(tileIdx);
+            float puddle = smoothstep(0.46, 0.62, cgNoise(wp * 0.24 + vec2(4.3, 1.9)) * 0.66 + cgNoise(wp * 0.72 + vec2(-2.1, 6.4)) * 0.34);
+            float slate = cgNoise(wp * 4.2 + tileIdx * 1.7);
+            float ripple = cgNoise(wp * 11.5);
+            vec3 nDry = safeNormalize(surf.normal + vec3((slate - 0.5) * 0.05, 0.0, (ripple - 0.5) * 0.05) * seamFade, surf.normal);
+            surf.normal = safeNormalize(mix(nDry, hit.geomN, puddle * 0.92), hit.geomN);
+            surf.albedo *= tileTone * mix(1.0, 0.38, groove) * mix(1.0, 0.48, puddle);
+            surf.metallic = mix(0.0, 0.12, puddle);
+            float dryR = mix(0.36, 0.52, slate);
+            float wetR = mix(0.018, 0.036, ripple);
+            surf.roughness = clamp(mix(dryR, wetR, puddle), 0.018, 0.56);
+            surf.roughness = mix(surf.roughness, 0.72, groove);
         } else if (matId == 6u) {
-            // Warm mid-dark board-formed brutalist architectural concrete
-            float liftY = abs(fract(hit.pos.y / 0.85) - 0.5);
-            float seam = 1.0 - smoothstep(0.484, 0.496, liftY);
-            float grain = cgNoise(vec2((hit.pos.x + hit.pos.z) * 1.6, hit.pos.y * 5.2));
-            float board = 0.5 + 0.5 * sin(hit.pos.y * 34.0);
-            float fadeC = 1.0 - smoothstep(14.0, 42.0, hit.t);
-            surf.albedo *= (0.86 + 0.24 * grain) * (0.95 + 0.09 * board) * mix(0.62, 1.0, 1.0 - seam * fadeC);
-            surf.roughness = clamp(mix(0.76, 0.90, grain) + 0.05 * seam, 0.74, 0.95);
+            // Weathered cool neutral Tadao Ando board-formed concrete with 1.20m x 0.96m panel seams & 2x2 form-tie cone holes
+            float uWall = (abs(hit.geomN.x) > 0.55) ? hit.pos.z : hit.pos.x;
+            float pIdxU = floor(uWall / 1.20);
+            float pIdxV = floor(hit.pos.y / 0.96);
+            float pu = fract(uWall / 1.20);
+            float pv = fract(hit.pos.y / 0.96);
+            float seamFade = 1.0 - smoothstep(16.0, 48.0, hit.t);
+            float seamU = 1.0 - smoothstep(0.005, 0.014, min(pu, 1.0 - pu) * 1.20);
+            float seamV = 1.0 - smoothstep(0.005, 0.014, min(pv, 1.0 - pv) * 0.96);
+            float seam = max(seamU, seamV) * seamFade;
+            float panelTone = 0.93 + 0.14 * cgHash(vec2(pIdxU, pIdxV));
+            float weather = cgNoise(vec2(uWall * 0.65, hit.pos.y * 0.85));
+            float grain = cgNoise(vec2(uWall * 2.1, hit.pos.y * 2.8));
+            float fine = cgNoise(vec2(uWall * 9.5, hit.pos.y * 12.0));
+            float board = 0.5 + 0.5 * sin(hit.pos.y * 29.0 + grain * 0.8);
+            float tieMask = 1.0;
+            if (abs(hit.geomN.y) < 0.55) {
+                float fadeTie = 1.0 - smoothstep(12.0, 34.0, hit.t);
+                float qu = abs(pu - 0.5);
+                float qv = abs(pv - 0.5);
+                float dHole = length(vec2((qu - 0.25) * 1.20, (qv - 0.22) * 0.96));
+                float holeCore = 1.0 - smoothstep(0.015, 0.024, dHole);
+                float holeRim = (1.0 - smoothstep(0.024, 0.042, dHole)) * (1.0 - holeCore);
+                tieMask = mix(1.0, 0.26, holeCore * fadeTie) * mix(1.0, 0.72, holeRim * fadeTie);
+            }
+            surf.albedo *= (0.88 + 0.22 * weather) * panelTone * (0.90 + 0.16 * grain + 0.05 * fine) * (0.96 + 0.05 * board) * mix(1.0, 0.52, seam) * tieMask;
+            surf.roughness = clamp(mix(0.78, 0.90, grain) + 0.04 * seam, 0.74, 0.94);
+        } else if (matId == 5u) {
+            float grain = cgNoise(vec2((hit.pos.x + hit.pos.z) * 18.0, hit.pos.y * 65.0));
+            surf.roughness = mix(0.20, 0.30, grain);
+            surf.metallic = 0.86;
+        } else if (matId == 7u) {
+            float m = cgNoise(vec2((hit.pos.x + hit.pos.z) * 1.4, hit.pos.y * 2.2));
+            surf.albedo *= (0.86 + 0.26 * m);
+            surf.roughness = clamp(0.84 + 0.08 * m, 0.80, 0.94);
         }
         return;
     }

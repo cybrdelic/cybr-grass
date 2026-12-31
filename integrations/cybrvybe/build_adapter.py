@@ -143,15 +143,38 @@ def main() -> int:
 
     lines = ninja_file.read_text(encoding="utf-8").splitlines()
     link = next(i for i, l in enumerate(lines) if l.startswith("build cybrvybe_engine.exe:"))
-    obj = [
-        str(build_dir / o)
-        for o in lines[link].split()
-        if o.endswith(".obj") and not o.endswith(("main.cpp.obj", "app_entry.cpp.obj", "vk_accel_blas.cpp.obj"))
-    ]
+    renderer_hdr_mtime = (eng / "src/renderer/renderer.hpp").stat().st_mtime
+    obj: list[str] = []
+    extra_srcs: list[str] = []
+    for o in lines[link].split():
+        if not o.endswith(".obj") or o.endswith(("main.cpp.obj", "app_entry.cpp.obj", "vk_accel_blas.cpp.obj")):
+            continue
+        obj_path = build_dir / o
+        rule_prefix = f"build {o}:"
+        rule_line = next((l for l in lines if l.startswith(rule_prefix)), None)
+        src_cpp: Path | None = None
+        if rule_line is not None:
+            rhs = rule_line.split(": ", 1)[1].split(" | ", 1)[0]
+            src_tok = rhs.split(" ", 2)[1]
+            src_cpp = Path(src_tok.replace("$:", ":").replace("$ ", " "))
+        stale_or_bad = (not obj_path.is_file()) or (obj_path.stat().st_size == 0)
+        if not stale_or_bad and src_cpp is not None and src_cpp.is_file():
+            obj_mtime = obj_path.stat().st_mtime
+            if src_cpp.stat().st_mtime > obj_mtime:
+                stale_or_bad = True
+            elif o.endswith(("renderer.cpp.obj", "renderer_frame.cpp.obj", "renderer_capture.cpp.obj")) and renderer_hdr_mtime > obj_mtime:
+                stale_or_bad = True
+        if not stale_or_bad:
+            obj.append(str(obj_path))
+        else:
+            if src_cpp is None:
+                raise RuntimeError(f"Missing or zero-byte host obj with no ninja rule: {obj_path}")
+            print(f"Recompiling stale/corrupt host obj locally: {src_cpp}", flush=True)
+            extra_srcs.append(f'"{src_cpp}"')
     libs = [str(build_dir / o) if (build_dir / o).exists() else o for o in lines[link + 4].split(" = ")[1].split()]
     comp = next(i for i, l in enumerate(lines) if "renderer_capture.cpp.obj:" in l)
 
-    opts = ["/nologo", "/EHsc", "/std:c++20", "/MD", "/O2", "/DNDEBUG", "/bigobj", "/Fe:film-grass.exe"]
+    opts = ["/nologo", "/EHsc", "/std:c++20", "/MD", "/O2", "/DNDEBUG", "/bigobj", "/MP", "/Fe:film-grass.exe"]
     for idx in (2, 4):
         opts += lines[comp + idx].split(" = ")[1].split()
 
@@ -172,7 +195,7 @@ def main() -> int:
     local_blas = ROOT / "vk_accel_blas.cpp"
     local_blas.write_text(blas, encoding="utf-8")
 
-    opts += ["-I" + str(eng / "src/gpu"), "film_grass.cpp", "vk_accel_blas.cpp", "/link", "/OPT:REF", "/STACK:16777216"] + obj + libs
+    opts += ["-I" + str(eng / "src/gpu"), "film_grass.cpp", "vk_accel_blas.cpp", *extra_srcs, "/link", "/OPT:REF", "/STACK:16777216"] + obj + libs
     (ROOT / "build.rsp").write_text(" ".join(opts), encoding="utf-8")
 
     _prepare_shaders(eng, ROOT / "shaders")

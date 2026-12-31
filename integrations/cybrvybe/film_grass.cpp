@@ -563,68 +563,66 @@ void configureWindWallMaterials(Scene& scene) {
     scene.addMaterial(materials::makeMatte("WindSlateFallback", {0.08f, 0.085f, 0.095f}, 0.72f));
     // 1: Optical glass fallback
     scene.addMaterial(materials::makeGlass("WindGlassFallback", {0.95f, 0.97f, 1.0f}, 0.02f, 1.52f));
-    // 2: Damp dark slate courtyard pavers (tag 44)
+    // 2: Dark charcoal architectural slate pavers with localized mirror-wet puddles (tag 44)
     {
-        MaterialEntry m = materials::makeClearcoat("CourtyardSlate", {0.065f, 0.070f, 0.078f}, 0.24f, 0.55f, 0.055f);
-        m.gpu.metallic = 0.08f;
-        m.gpu.ior = 1.52f;
+        MaterialEntry m = materials::makeMatte("CourtyardSlate", {0.026f, 0.029f, 0.036f}, 0.48f);
+        m.gpu.metallic = 0.0f;
+        m.gpu.ior = 1.54f;
         m.gpu.gltfAuthored = 44u << 8u;
         m.gpu.surfaceFlags |= kMatSfvColMasks;
         scene.addMaterial(std::move(m));
     }
-    // 3: Brushed anodized aluminum & champagne-gold ribbons (tag 44)
+    // 3: Satin brushed stainless-silver & champagne-nickel rods (tag 44; no kMatSfvColMasks so per-rod color works on all bounces)
     {
-        MaterialEntry m = materials::makeMetal("WindRibbonMetal", {0.88f, 0.84f, 0.76f}, 0.16f);
-        m.gpu.metallic = 0.92f;
+        MaterialEntry m = materials::makeMetal("WindRibbonMetal", {1.0f, 1.0f, 1.0f}, 0.18f);
+        m.gpu.metallic = 0.89f;
+        m.gpu.gltfAuthored = 44u << 8u;
+        scene.addMaterial(std::move(m));
+    }
+    // 4: Secondary champagne-nickel rod accent (tag 44; no kMatSfvColMasks)
+    {
+        MaterialEntry m = materials::makeMetal("WindRibbonGold", {1.0f, 1.0f, 1.0f}, 0.16f);
+        m.gpu.metallic = 0.91f;
+        m.gpu.gltfAuthored = 44u << 8u;
+        scene.addMaterial(std::move(m));
+    }
+    // 5: Dark anodized steel mounting track (tag 44)
+    {
+        MaterialEntry m = materials::makeMetal("WindSteelTrim", {0.065f, 0.070f, 0.078f}, 0.24f);
+        m.gpu.metallic = 0.86f;
         m.gpu.gltfAuthored = 44u << 8u;
         m.gpu.surfaceFlags |= kMatSfvColMasks;
         scene.addMaterial(std::move(m));
     }
-    // 4: Secondary warm champagne-gold ribbon accent (tag 44)
+    // 6: Cool neutral Tadao Ando board-formed concrete (tag 44)
     {
-        MaterialEntry m = materials::makeMetal("WindRibbonGold", {0.94f, 0.80f, 0.56f}, 0.15f);
-        m.gpu.metallic = 0.94f;
+        MaterialEntry m = materials::makeMatte("WindConcrete", {0.39f, 0.40f, 0.415f}, 0.84f);
+        m.gpu.metallic = 0.0f;
         m.gpu.gltfAuthored = 44u << 8u;
         m.gpu.surfaceFlags |= kMatSfvColMasks;
         scene.addMaterial(std::move(m));
     }
-    // 5: Brushed architectural steel mounting rails (tag 44)
+    // 7: Deep shadowed interior arcade concrete (tag 44)
     {
-        MaterialEntry m = materials::makeMetal("WindSteelTrim", {0.18f, 0.19f, 0.21f}, 0.24f);
-        m.gpu.metallic = 0.88f;
-        m.gpu.gltfAuthored = 44u << 8u;
-        m.gpu.surfaceFlags |= kMatSfvColMasks;
-        scene.addMaterial(std::move(m));
-    }
-    // 6: Warm mid-dark board-formed brutalist concrete (tag 44)
-    {
-        MaterialEntry m = materials::makeMatte("WindConcrete", {0.26f, 0.245f, 0.225f}, 0.82f);
-        m.gpu.metallic = 0.02f;
+        MaterialEntry m = materials::makeMatte("WindArcadeDark", {0.014f, 0.016f, 0.020f}, 0.90f);
+        m.gpu.metallic = 0.0f;
         m.gpu.gltfAuthored = 44u << 8u;
         m.gpu.surfaceFlags |= kMatSfvColMasks;
         scene.addMaterial(std::move(m));
     }
 }
 
-void updateWindWallLights(Scene& scene, f32 tSec) {
+void updateWindWallLights(Scene& scene, f32 /*tSec*/) {
     auto& lights = scene.dynamicLights();
     lights.clear();
-    auto addSpot = [&](glm::vec3 pos, f32 radius, glm::vec3 aimTarget, f32 innerDeg, f32 outerDeg,
-                       glm::vec3 color, f32 intensity, f32 maxRange) {
-        DynamicLightGPU dl{};
-        dl.posRadius = glm::vec4(pos, radius);
-        dl.colorIntensity = glm::vec4(color, intensity);
-        dl.dirSpot = glm::vec4(glm::normalize(aimTarget - pos), std::cos(glm::radians(outerDeg)));
-        dl.spotParams = glm::vec4(std::cos(glm::radians(innerDeg)), maxRange, 1.0f, 0.0f);
-        lights.push_back(dl);
-    };
+    // Single subtle warm practical deep inside the shadowed left arcade so skylight sun drives all exterior shadows.
     constexpr f32 kOriginX = 48.0f;
-    // Low warm golden grazing rim accentuating rippled metallic ribbon waves + cool courtyard sky fill
-    const f32 drift = 0.6f * std::sin(tSec * 0.45f);
-    addSpot({kOriginX + 11.8f, 3.6f, 2.2f + drift}, 1.4f, {kOriginX - 0.5f, 2.8f, -1.8f}, 24.0f, 52.0f,
-            {1.00f, 0.78f, 0.48f}, 165000.0f, 38.0f);
-    addSpot({kOriginX - 5.2f, 9.2f, 6.4f}, 2.4f, {kOriginX, 2.6f, -1.5f}, 30.0f, 60.0f,
-            {0.68f, 0.80f, 0.98f}, 72000.0f, 36.0f);
+    DynamicLightGPU dl{};
+    dl.posRadius = glm::vec4(kOriginX - 5.5f, 2.8f, -2.5f, 0.85f);
+    dl.colorIntensity = glm::vec4(1.00f, 0.86f, 0.68f, 2400.0f);
+    dl.dirSpot = glm::vec4(0.0f, -1.0f, 0.0f, -2.0f);
+    dl.spotParams = glm::vec4(0.0f, 7.5f, 0.0f, 0.0f);
+    lights.push_back(dl);
 }
 
 void configureVelvetMaterials(Scene& scene) {
@@ -1000,12 +998,12 @@ int main(int argc, char** argv) {
     env.envMapRotationDeg = 0.0f;
     env.envMapPreserveRadiance = false;
     env.envMapAutoPeakDir = false;
-    env.fogDensity = (isWindWall && !opt.clay) ? 0.014f
+    env.fogDensity = (isWindWall && !opt.clay) ? 0.004f
                    : (isVelvet && !opt.clay) ? 0.022f
                    : (isCyber && !opt.clay) ? 0.016f
                    : ((isAbyssal && !opt.clay) ? 0.014f : 0.0f);
     env.fogHeightFalloff = isVelvet ? 0.24f : (isWindWall ? 0.09f : (isCyber ? 0.14f : (isAbyssal ? 0.032f : 0.055f)));
-    env.godRayStrength = isVelvet ? 1.15f : (isWindWall ? 0.88f : (isAbyssal ? 0.55f : 0.65f));
+    env.godRayStrength = isVelvet ? 1.15f : (isWindWall ? 0.45f : (isAbyssal ? 0.55f : 0.65f));
     env.hgG = isCyber ? 0.70f : (isAbyssal ? 0.76f : 0.72f);
     if (!opt.hdriPath.empty()) {
         env.envMapPath = std::filesystem::absolute(opt.hdriPath).string();
@@ -1036,7 +1034,7 @@ int main(int argc, char** argv) {
     settings.fireParticlesEnabled = false;
     settings.volumetricEnabled = (isAbyssal || isCyber || isWindWall || isVelvet) && !opt.clay;
     settings.bloomEnabled = (isAbyssal || isCyber || isShowcase) && !opt.clay;
-    settings.bloomStrength = isCilia ? 0.018f : (isWindWall ? 0.016f : (isVelvet ? 0.010f : (isCyber ? 0.022f : (isAbyssal ? 0.012f : 0.014f))));
+    settings.bloomStrength = isCilia ? 0.018f : (isWindWall ? 0.012f : (isVelvet ? 0.010f : (isCyber ? 0.022f : (isAbyssal ? 0.012f : 0.014f))));
     settings.dispersionEnabled = true;
     settings.restirDIEnabled = true;
     settings.radianceCacheEnabled = true;
@@ -1052,10 +1050,10 @@ int main(int argc, char** argv) {
     settings.motionBlurEnabled = !opt.clay;
     settings.motionBlurStrength = 0.14f;
     settings.colorGradingEnabled = !opt.clay;
-    settings.colorTemperature = isVelvet ? -0.05f : (isWindWall ? 0.04f : (isCilia ? -0.03f : (isCyber ? 0.00f : (isAbyssal ? 0.02f : (isPrism ? -0.04f : 0.05f)))));
+    settings.colorTemperature = isVelvet ? -0.05f : (isWindWall ? 0.01f : (isCilia ? -0.03f : (isCyber ? 0.00f : (isAbyssal ? 0.02f : (isPrism ? -0.04f : 0.05f)))));
     settings.colorTint = 0.0f;
-    settings.colorContrast = isVelvet ? 1.12f : (isCilia ? 1.10f : (isWindWall ? 1.07f : (isCyber ? 1.08f : (isAbyssal ? 1.12f : (isPrism ? 1.18f : 1.06f)))));
-    settings.colorSaturation = isVelvet ? 0.92f : (isCilia ? 1.16f : (isWindWall ? 1.08f : (isCyber ? 1.12f : (isAbyssal ? 1.14f : (isPrism ? 1.28f : 1.10f)))));
+    settings.colorContrast = isVelvet ? 1.12f : (isCilia ? 1.10f : (isWindWall ? 1.09f : (isCyber ? 1.08f : (isAbyssal ? 1.12f : (isPrism ? 1.18f : 1.06f)))));
+    settings.colorSaturation = isVelvet ? 0.92f : (isCilia ? 1.16f : (isWindWall ? 1.02f : (isCyber ? 1.12f : (isAbyssal ? 1.14f : (isPrism ? 1.28f : 1.10f)))));
     settings.sharpenStrength = isShowcase ? 0.22f : (isCyber ? 0.24f : (isPrism ? 0.26f : 0.22f));
     settings.maxBounces = maxBounces;
     settings.atrousPasses = (opt.upscaler == UpscalerMode::DLSS_RR) ? 0u : 4u;

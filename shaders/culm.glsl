@@ -93,19 +93,19 @@ void shootSurface(uint i, uint local, Stalk b) {
         float angle = float(idx) * 6.2831853 / float(width);
         vec3 radDir = cos(angle) * side + sin(angle) * face;
         if (windRibbon) {
-            // Suspended flat anodized aluminum / champagne-gold metallic ribbon with torsional twist (origin.w).
+            // Suspended slender mirror-brushed stainless-silver & champagne-nickel architectural rod-ribbon.
             float capU = clamp((t - splitT) / max(1e-4, 1. - splitT), 0., 1.);
             float twAng = origin.w;
             vec3 rSide = cos(twAng) * side + sin(twAng) * face;
             vec3 rFace = cos(twAng) * face - sin(twAng) * side;
             float ca = cos(angle), sa = sin(angle);
-            float capScale = mix(1.0, 0.04, capU);
+            float capScale = mix(1.0, 0.08, capU);
             float rw = w * capScale;
-            float rt = w * 0.12 * capScale;
+            float rt = w * 0.42 * capScale;
             p += rSide * (rw * ca) + rFace * (rt * sa);
-            vec3 surfN = normalize(rSide * (0.12 * ca) + rFace * sa);
+            vec3 surfN = normalize(rSide * (0.42 * ca) + rFace * sa);
             N = (capU < 0.001) ? surfN : normalize(mix(surfN, axis, capU));
-            albedo = mix(vec3(0.82, 0.84, 0.87), vec3(0.94, 0.80, 0.56), smoothstep(0.18, 0.82, seed));
+            albedo = mix(vec3(0.86, 0.85, 0.82), vec3(0.96, 0.89, 0.74), smoothstep(0.12, 0.88, seed));
             emitAmp = 0.0;
             x = float(idx) / float(width);
             y = 24.0 + t;
