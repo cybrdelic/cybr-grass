@@ -116,7 +116,7 @@ void shootSurface(uint i, uint local, Stalk b) {
             float wPile = w * (1.0 - 0.65 * along) * mix(1.0, 0.04, capU);
             p += radDir * wPile + axis * (wPile * 0.18 * capU);
             N = (capU < 0.001) ? radDir : normalize(mix(radDir, axis, capU));
-            albedo = mix(vec3(0.014, 0.017, 0.024), vec3(0.16, 0.20, 0.27), crush * (0.55 + 0.45 * along));
+            albedo = mix(vec3(0.012, 0.015, 0.021), vec3(0.068, 0.085, 0.115), crush * (0.45 + 0.55 * along));
             emitAmp = crush;
             x = float(idx) / float(width);
             y = 26.0 + t;

@@ -70,6 +70,79 @@ vec3 cgSurfaceCaustics(vec3 worldPos, vec3 N, vec3 sunDir, float tm) {
     return vec3(cR * 0.76, cG * 0.96, cB * 1.00) * (sunFace * depthMask);
 }
 
+float cgSmax(float a, float b, float k) {
+    float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+    return mix(a, b, h) + k * h * (1.0 - h);
+}
+
+float cgVelvetFoot(vec2 p, vec2 c, float yaw, float isRight) {
+    vec2 d = p - c;
+    if (dot(d, d) > 0.065) return 0.0;
+    float cy = cos(yaw);
+    float sy = sin(yaw);
+    float lx = d.x * cy - d.y * sy;
+    float lz = -(d.x * sy + d.y * cy);
+    float sgn = (isRight > 0.5) ? 1.0 : -1.0;
+    float sx = lx * sgn;
+
+    float heel = exp(-(((sx - 0.003) * (sx - 0.003)) / (0.039 * 0.039) + ((lz + 0.102) * (lz + 0.102)) / (0.052 * 0.052)) * 1.30);
+    float arch = 0.96 * exp(-(((sx - 0.012) * (sx - 0.012)) / (0.036 * 0.036) + ((lz + 0.018) * (lz + 0.018)) / (0.074 * 0.074)) * 1.30);
+    float ball = exp(-(((sx + 0.002) * (sx + 0.002)) / (0.057 * 0.057) + ((lz - 0.058) * (lz - 0.058)) / (0.052 * 0.052)) * 1.30);
+    float sole = cgSmax(cgSmax(heel, arch, 0.24), ball, 0.24);
+    float scoop = 0.26 * exp(-(((sx + 0.040) * (sx + 0.040)) / (0.028 * 0.028) + ((lz + 0.014) * (lz + 0.014)) / (0.038 * 0.038)) * 1.65);
+    float m = max(0.0, sole - scoop);
+    m = max(m, exp(-(((sx + 0.036) * (sx + 0.036)) / (0.020 * 0.020) + ((lz - 0.132) * (lz - 0.132)) / (0.024 * 0.024)) * 1.65));
+    m = max(m, exp(-(((sx + 0.010) * (sx + 0.010)) / (0.013 * 0.013) + ((lz - 0.134) * (lz - 0.134)) / (0.018 * 0.018)) * 1.65));
+    m = max(m, exp(-(((sx - 0.012) * (sx - 0.012)) / (0.012 * 0.012) + ((lz - 0.125) * (lz - 0.125)) / (0.016 * 0.016)) * 1.65));
+    m = max(m, exp(-(((sx - 0.031) * (sx - 0.031)) / (0.011 * 0.011) + ((lz - 0.112) * (lz - 0.112)) / (0.014 * 0.014)) * 1.65));
+    m = max(m, exp(-(((sx - 0.047) * (sx - 0.047)) / (0.010 * 0.010) + ((lz - 0.095) * (lz - 0.095)) / (0.012 * 0.012)) * 1.65));
+    return clamp((m - 0.16) / 0.56, 0.0, 1.0);
+}
+
+// Returns vec3(footDepth, dragTrough, dragBerm) — mirrored bit-for-bit in cybr_velvet/cli.py.
+vec3 cgVelvetFloorField(vec2 p, float tSec, out float outDragPerp) {
+    float footD = 0.0;
+    const vec4 steps[9] = vec4[9](
+        vec4( 0.12,  0.78, -0.06, 1.0),
+        vec4(-0.18,  0.34,  0.08, 0.0),
+        vec4( 0.02, -0.16, -0.04, 1.0),
+        vec4(-0.10, -0.68,  0.07, 0.0),
+        vec4( 0.08, -1.18, -0.04, 1.0),
+        vec4(-0.02, -1.66,  0.05, 0.0),
+        vec4( 0.16, -2.12, -0.03, 1.0),
+        vec4( 0.08, -2.56,  0.04, 0.0),
+        vec4( 0.26, -2.98, -0.02, 1.0)
+    );
+    const float tLands[9] = float[9](0.55, 1.30, 2.05, 2.80, 3.55, 4.30, 5.05, 5.80, 6.55);
+    for (int i = 0; i < 9; ++i) {
+        float age = tSec - tLands[i];
+        if (age >= -0.12) {
+            float press = smoothstep(-0.12, 0.06, age);
+            float rec = exp(-max(0.0, age) / 14.0);
+            footD = max(footD, cgVelvetFoot(p, steps[i].xy, steps[i].z, steps[i].w) * press * rec);
+        }
+    }
+
+    float u = clamp((1.15 - p.y) / 4.40, 0.0001, 1.0);
+    float pu = pow(u, 0.88);
+    float xd = 0.54 - 0.36 * sin(3.14159265 * pu) + 0.08 * u;
+    float zd = 1.15 - 4.40 * u;
+    float dxdu = -0.36 * 3.14159265 * 0.88 * pow(u, -0.12) * cos(3.14159265 * pu) + 0.08;
+    float dzdu = -4.40;
+    float invLen = inversesqrt(max(1e-6, dxdu * dxdu + dzdu * dzdu));
+    float signedPerp = ((p.x - xd) * (-dzdu) + (p.y - zd) * dxdu) * invLen;
+    outDragPerp = signedPerp;
+
+    float uHead = clamp((tSec - 1.4) / 7.0, 0.0, 1.0);
+    float prog = step(1.4, tSec) * smoothstep(uHead + 0.025, uHead - 0.025, u);
+    float zMask = smoothstep(-3.32, -3.15, p.y) * smoothstep(1.22, 1.06, p.y);
+    float dRec = exp(-max(0.0, tSec - (1.4 + 7.0 * u)) / 14.0);
+    float wMask = prog * zMask * dRec;
+    float dragTrough = exp(-pow(signedPerp / 0.072, 2.0) * 1.45) * wMask;
+    float dragBerm = exp(-pow((abs(signedPerp) - 0.088) / 0.026, 2.0)) * wMask;
+    return vec3(footD, dragTrough, dragBerm);
+}
+
 void applyBotanicalMicroDetail(HitSurface hit, vec3 V, inout SurfaceSample surf) {
     uint matId = hit.materialId;
     if (matId < 2u || matId > 11u) return;
@@ -213,20 +286,121 @@ void applyBotanicalMicroDetail(HitSurface hit, vec3 V, inout SurfaceSample surf)
     }
     if (cyberTag == 45u) {
         if (matId == 3u) {
-            // Gate bsdf.glsl Charlie sheen (sheenMask = 1 - metallic*2.8) strictly ON inside crushed footprints/drag arc.
+            // Ultra-fine low-profile velvet micro-tufts blended seamlessly into SDF floor
             float crush = clamp(hit.color.a, 0.0, 1.0);
-            float c2 = smoothstep(0.12, 0.85, crush);
-            surf.albedo = mix(vec3(0.008, 0.010, 0.015), vec3(0.24, 0.30, 0.40), c2);
-            surf.roughness = mix(0.88, 0.22, c2);
-            surf.metallic = mix(0.42, 0.0, c2);
+            float c2 = smoothstep(0.18, 0.85, crush);
+            vec2 pF = hit.pos.xz - vec2(48.0, 0.0);
+            float macroF = cgNoise(pF * 0.85) * 0.6 + cgNoise(pF * 2.5 + vec2(3.7, -1.9)) * 0.4;
+            vec3 uCol = vec3(0.014, 0.017, 0.024) * (0.28 + 1.45 * macroF);
+            vec3 cCol = vec3(0.036, 0.044, 0.060);
+            surf.albedo = mix(uCol, cCol, c2);
+            surf.roughness = mix(0.88, 0.56, c2);
+            surf.metallic = 0.0;
         } else if (matId == 2u) {
-            float weave = cgNoise((hit.pos.xz - vec2(48.0, 0.0)) * 28.0);
-            surf.albedo *= (0.84 + 0.30 * weave);
-            surf.roughness = clamp(0.86 + 0.08 * weave, 0.82, 0.95);
+            // Seamless wall-to-wall plush obsidian velvet floor driven by shared footprint + curved drag SDF
+            // Existing film-grass.exe passes envRotDeg (sim_t) as radians in uSettings.envMapParams.y
+            float tVelvet = max(0.0, uSettings.envMapParams.y * 57.2957795);
+            vec2 p = hit.pos.xz - vec2(48.0, 0.0);
+            float dPerp = 0.0;
+            float dUnused = 0.0;
+            vec3 fC = cgVelvetFloorField(p, tVelvet, dPerp);
+            const float eps = 0.0035;
+            vec3 fPx = cgVelvetFloorField(p + vec2(eps, 0.0), tVelvet, dUnused);
+            vec3 fMx = cgVelvetFloorField(p - vec2(eps, 0.0), tVelvet, dUnused);
+            vec3 fPz = cgVelvetFloorField(p + vec2(0.0, eps), tVelvet, dUnused);
+            vec3 fMz = cgVelvetFloorField(p - vec2(0.0, eps), tVelvet, dUnused);
+            // Plateau concave bowl height: crisp outer rim wall, smooth continuous flat sole interior
+            float bpPx = 1.0 - pow(1.0 - fPx.x, 2.6);
+            float bpMx = 1.0 - pow(1.0 - fMx.x, 2.6);
+            float bpPz = 1.0 - pow(1.0 - fPz.x, 2.6);
+            float bpMz = 1.0 - pow(1.0 - fMz.x, 2.6);
+            float hPx = -0.022 * (bpPx + 0.65 * fPx.y) + 0.0095 * fPx.z;
+            float hMx = -0.022 * (bpMx + 0.65 * fMx.y) + 0.0095 * fMx.z;
+            float hPz = -0.022 * (bpPz + 0.65 * fPz.y) + 0.0095 * fPz.z;
+            float hMz = -0.022 * (bpMz + 0.65 * fMz.y) + 0.0095 * fMz.z;
+            vec2 gradH = clamp(vec2((hPx - hMx) / (2.0 * eps), (hPz - hMz) / (2.0 * eps)), vec2(-2.6), vec2(2.6));
+
+            // Multi-scale organic velvet brushing clouding & tactile plush fleece normal relief
+            vec2 warp = vec2(cgNoise(p * 0.85 + vec2(1.7, -3.2)), cgNoise(p * 0.85 + vec2(-2.9, 4.1))) - 0.5;
+            float napLow = cgNoise(p * 0.80 + warp * 0.9);
+            float napMid = cgNoise(p * 2.45 + warp * 1.2 + vec2(4.1, -2.7));
+            float napHi  = cgNoise(p * 7.20 + vec2(-1.3, 5.2));
+            float macroNap = clamp(napLow * 0.50 + napMid * 0.34 + napHi * 0.16, 0.0, 1.0);
+            float napContrast = mix(0.14, 2.25, smoothstep(0.24, 0.78, macroNap));
+
+            float fleeceFade = 1.0 - smoothstep(1.8, 5.0, hit.t);
+            float fleece1 = cgNoise(p * 32.0 + warp * 0.5);
+            float fleece2 = cgNoise(p * 74.0 + vec2(5.1, -3.4));
+            float fleece3 = cgNoise(p * 32.0 + vec2(-4.2, 6.1));
+            float fine1 = cgNoise(p * 190.0);
+            float fine2 = cgNoise(p * 440.0 + vec2(7.3, 1.9));
+            float sparkle = pow(cgHash(floor(p * 420.0)), 26.0) * (1.0 - smoothstep(0.9, 2.0, hit.t));
+            float rimMask = clamp(length(gradH) * 1.15, 0.0, 1.0);
+            float footRim = smoothstep(0.04, 0.16, fC.x) * (1.0 - smoothstep(0.18, 0.34, fC.x));
+            float rimFaceSun = smoothstep(-0.25, 0.55, -gradH.x);
+
+            // Organic brushed silk-velvet comb streaks (broken up longitudinally to avoid corduroy stripes)
+            float hiFade = 1.0 - smoothstep(1.5, 4.5, hit.t);
+            float brush1 = cgNoise(vec2(dPerp * 195.0, p.y * 2.4 + dPerp * 8.0));
+            float brush2 = cgNoise(vec2(dPerp * 430.0 + 3.7, p.y * 5.2 - dPerp * 12.0));
+            float brush3 = cgNoise(vec2(dPerp * 820.0 - 2.1, p.y * 10.5));
+            float stria = clamp(brush1 * 0.52 + mix(0.28 * 0.5, brush2 * 0.28, hiFade) + mix(0.20 * 0.5, brush3 * 0.20, hiFade), 0.0, 1.0);
+            float trackCore = exp(-pow(dPerp / 0.054, 2.0));
+            float dragW = smoothstep(0.08, 0.45, fC.y);
+            vec3 dragPerpDir = safeNormalize(vec3(1.0, 0.0, 0.16), vec3(1.0, 0.0, 0.0));
+            float striaBump = ((brush1 - 0.5) * 0.26 + (brush2 - 0.5) * 0.18 * hiFade) * dragW;
+            float napBumpX = (napLow - 0.5) * 0.30 + (napMid - 0.5) * 0.24 + (fleece1 - 0.5) * 0.34
+                           + ((fleece2 - 0.5) * 0.24 + (fine1 - 0.5) * 0.14) * fleeceFade;
+            float napBumpZ = (napMid - 0.5) * 0.22 + (fleece3 - 0.5) * 0.34
+                           + (fine2 - 0.5) * 0.20 * fleeceFade;
+
+            vec3 nVel = safeNormalize(
+                hit.geomN + vec3(-gradH.x * 1.45 + napBumpX, 0.0, -gradH.y * 1.45 + napBumpZ) + dragPerpDir * striaBump,
+                hit.geomN
+            );
+            if (dot(nVel, hit.geomN) < 0.20) nVel = safeNormalize(mix(hit.geomN, nVel, 0.55), hit.geomN);
+            surf.normal = nVel;
+
+            vec3 baseAlb = vec3(0.011, 0.014, 0.020) * napContrast * (0.68 + 0.64 * fleece1)
+                         + vec3(0.055, 0.068, 0.092) * sparkle;
+            float footW = smoothstep(0.04, 0.34, fC.x);
+            // Dark fuzzy concave sole bowl with razor-thin silver rim catch-lights along the grazing wall
+            vec3 footBowl = vec3(0.018, 0.023, 0.033) * (0.58 + 0.84 * fine1);
+            vec3 footRimCol = vec3(0.115, 0.140, 0.185) * (0.25 + 1.15 * rimFaceSun);
+            vec3 footAlb = mix(footBowl, footRimCol, clamp(max(rimMask * 0.35, footRim * 0.85), 0.0, 1.0));
+
+            vec3 dragAlb = vec3(0.042, 0.052, 0.072) * (0.30 + 1.45 * stria) * (0.65 + 0.55 * trackCore);
+
+            surf.albedo = mix(baseAlb, footAlb, footW);
+            surf.albedo = mix(surf.albedo, dragAlb, dragW);
+            // Darker raised velvet outer berms bracketing the drag ribbon
+            surf.albedo = mix(surf.albedo, vec3(0.0075, 0.0095, 0.014), clamp(fC.z * 0.82, 0.0, 0.82));
+
+            float rBase = mix(0.76, 0.94, smoothstep(0.18, 0.82, 1.0 - macroNap * 0.50 + (fleece1 - 0.5) * 0.45));
+            float rFoot = mix(0.86, 0.36, clamp(max(rimMask * 0.7, footRim), 0.0, 1.0));
+            float rDrag = mix(0.62, 0.28, stria * (0.55 + 0.45 * trackCore));
+            surf.roughness = mix(mix(rBase, rFoot, footW), rDrag, dragW);
+            surf.metallic = 0.0;
         } else if (matId == 6u) {
-            float m = cgNoise(vec2((hit.pos.x + hit.pos.z) * 1.9, hit.pos.y * 2.8));
-            surf.albedo *= (0.88 + 0.22 * m);
-            surf.roughness = clamp(0.76 + 0.08 * m, 0.72, 0.90);
+            // Cool-grey Tadao Ando board-formed concrete gallery walls w/ 1.20m x 0.96m seams & subtle tie holes
+            float uWall = (abs(hit.geomN.x) > 0.55) ? hit.pos.z : hit.pos.x;
+            float pIdxU = floor(uWall / 1.20);
+            float pIdxV = floor(hit.pos.y / 0.96);
+            float pu = fract(uWall / 1.20);
+            float pv = fract(hit.pos.y / 0.96);
+            float seamU = 1.0 - smoothstep(0.005, 0.015, min(pu, 1.0 - pu) * 1.20);
+            float seamV = 1.0 - smoothstep(0.005, 0.015, min(pv, 1.0 - pv) * 0.96);
+            float seam = max(seamU, seamV) * (1.0 - smoothstep(8.0, 22.0, hit.t));
+            float pTone = 0.92 + 0.16 * cgHash(vec2(pIdxU, pIdxV));
+            float m = cgNoise(vec2(uWall * 1.8, hit.pos.y * 2.6));
+            float qu = abs(pu - 0.5);
+            float qv = abs(pv - 0.5);
+            float dHole = length(vec2((qu - 0.25) * 1.20, (qv - 0.22) * 0.96));
+            float hole = (1.0 - smoothstep(0.014, 0.026, dHole)) * (1.0 - smoothstep(6.0, 16.0, hit.t));
+            float baseAO = mix(0.68, 1.0, smoothstep(0.0, 0.35, hit.pos.y));
+            float alcoveDark = mix(1.0, 0.03, smoothstep(-4.95, -5.55, hit.pos.z));
+            surf.albedo = vec3(0.32, 0.34, 0.37) * pTone * (0.86 + 0.26 * m) * mix(1.0, 0.48, seam) * mix(1.0, 0.30, hole) * baseAO * alcoveDark;
+            surf.roughness = clamp(0.76 + 0.12 * m, 0.72, 0.92);
         }
         return;
     }
