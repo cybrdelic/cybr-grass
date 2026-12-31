@@ -142,6 +142,79 @@ void applyBotanicalMicroDetail(HitSurface hit, vec3 V, inout SurfaceSample surf)
         }
         return;
     }
+    if (cyberTag == 44u) {
+        if (matId == 3u) {
+            // Hanging brushed anodized aluminum & champagne-gold metallic ribbons
+            float gLong = cgNoise(vec2(hit.uv.x * 18.0, (hit.uv.y - 24.0) * 120.0));
+            float fadeR = 1.0 - smoothstep(10.0, 34.0, hit.t);
+            vec3 nR = safeNormalize(surf.normal + hit.bitangent * ((gLong - 0.5) * 0.04 * fadeR), surf.normal);
+            if (dot(nR, hit.geomN) < 0.20) nR = safeNormalize(mix(hit.geomN, nR, 0.5), hit.geomN);
+            surf.normal = nR;
+            surf.roughness = mix(0.12, 0.24, gLong);
+            surf.metallic = 0.92;
+        } else if (matId == 2u) {
+            // Damp dark slate courtyard pavers with organic wet reflection patches
+            vec2 wp = hit.pos.xz - vec2(48.0, 0.0);
+            vec2 tile = abs(fract(wp / 1.20) - 0.5);
+            float seamDist = 0.5 - max(tile.x, tile.y);
+            float seamFade = 1.0 - smoothstep(12.0, 36.0, hit.t);
+            float groove = (1.0 - smoothstep(0.003, 0.009, seamDist)) * seamFade;
+            float puddle = smoothstep(0.44, 0.68, cgNoise(wp * 0.34 + vec2(3.1, 7.4)) * 0.70 + cgNoise(wp * 0.95) * 0.30);
+            float slate = cgNoise(wp * 3.8);
+            surf.albedo *= mix(1.0, 0.45, groove) * mix(1.0, 0.62, puddle);
+            surf.roughness = clamp(mix(mix(0.22, 0.32, slate), 0.04, puddle), 0.04, 0.38);
+            surf.roughness = mix(surf.roughness, 0.62, groove);
+        } else if (matId == 6u) {
+            // Warm mid-dark board-formed brutalist architectural concrete
+            float liftY = abs(fract(hit.pos.y / 0.85) - 0.5);
+            float seam = 1.0 - smoothstep(0.484, 0.496, liftY);
+            float grain = cgNoise(vec2((hit.pos.x + hit.pos.z) * 1.6, hit.pos.y * 5.2));
+            float board = 0.5 + 0.5 * sin(hit.pos.y * 34.0);
+            float fadeC = 1.0 - smoothstep(14.0, 42.0, hit.t);
+            surf.albedo *= (0.86 + 0.24 * grain) * (0.95 + 0.09 * board) * mix(0.62, 1.0, 1.0 - seam * fadeC);
+            surf.roughness = clamp(mix(0.76, 0.90, grain) + 0.05 * seam, 0.74, 0.95);
+        }
+        return;
+    }
+    if (cyberTag == 45u) {
+        if (matId == 3u) {
+            // Physical velvet micro-pile directional sheen driven by lodging crush mask (zero emission)
+            float crush = clamp(hit.color.a, 0.0, 1.0);
+            surf.roughness = mix(0.68, 0.22, crush);
+            surf.sheen = mix(0.25, 0.92, crush);
+            surf.clearcoat = 0.28 * crush;
+            surf.clearcoatRoughness = 0.24;
+        } else if (matId == 2u) {
+            float weave = cgNoise((hit.pos.xz - vec2(48.0, 0.0)) * 28.0);
+            surf.albedo *= (0.84 + 0.30 * weave);
+            surf.roughness = clamp(0.86 + 0.08 * weave, 0.82, 0.95);
+        } else if (matId == 6u) {
+            float m = cgNoise(vec2((hit.pos.x + hit.pos.z) * 1.9, hit.pos.y * 2.8));
+            surf.albedo *= (0.88 + 0.22 * m);
+            surf.roughness = clamp(0.76 + 0.08 * m, 0.72, 0.90);
+        }
+        return;
+    }
+    if (cyberTag == 46u) {
+        if (matId == 3u) {
+            // Translucent sapphire dark-field micro-cilia with grazing Fresnel edge scatter
+            float t = clamp(hit.uv.y - 28.0, 0.0, 1.0);
+            float micro = cgNoise(vec2(hit.uv.x * 20.0, t * 72.0));
+            float rim = pow(1.0 - max(0.0, dot(surf.normal, V)), 2.4);
+            float crest = clamp(hit.color.a, 0.0, 1.5);
+            surf.roughness = mix(0.06, 0.14, micro);
+            surf.emissive += vec3(0.46, 0.68, 1.00) * (rim * (0.10 + 0.18 * crest) * preExposureLMax());
+        } else if (matId == 2u) {
+            // Mirror-dark etched silicon wafer with faint micro-lithography grid
+            vec2 wp = hit.pos.xz - vec2(48.0, 0.0);
+            vec2 cell = abs(fract(wp / 0.22) - 0.5);
+            float line = 1.0 - smoothstep(0.008, 0.022, 0.5 - max(cell.x, cell.y));
+            float fadeS = 1.0 - smoothstep(5.0, 18.0, hit.t);
+            surf.albedo *= mix(1.0, 1.38, line * fadeS * 0.45);
+            surf.roughness = clamp(0.08 + 0.04 * line * fadeS, 0.07, 0.14);
+        }
+        return;
+    }
 
     if ((materials[matId].surfaceFlags & MAT_SF_VCOL_MASKS) != 0u) return;
 

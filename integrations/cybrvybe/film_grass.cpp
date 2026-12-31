@@ -57,7 +57,9 @@ bool parseArgs(int argc, char** argv, CliOptions& opt) {
             opt.renderScale = std::clamp(std::stof(argv[++i]), 0.50f, 1.00f);
         } else if (a == "--style" && i + 1 < argc) {
             opt.style = argv[++i];
-            if (opt.style != "organic" && opt.style != "prism" && opt.style != "abyssal" && opt.style != "cyber" && opt.style != "mobius") {
+            if (opt.style != "organic" && opt.style != "prism" && opt.style != "abyssal" &&
+                opt.style != "cyber" && opt.style != "mobius" &&
+                opt.style != "windwall" && opt.style != "velvet" && opt.style != "cilia") {
                 std::cerr << "Unknown --style value: " << opt.style << std::endl;
                 return false;
             }
@@ -556,6 +558,302 @@ void updateMobiusLights(Scene& scene, f32 tSec) {
     addPoint(mobiusPoint(uC2, 0.48f), 0.30f, {0.08f, 0.78f, 1.00f}, 40000.0f, 10.0f);
 }
 
+void configureWindWallMaterials(Scene& scene) {
+    // 0: Slate fallback
+    scene.addMaterial(materials::makeMatte("WindSlateFallback", {0.08f, 0.085f, 0.095f}, 0.72f));
+    // 1: Optical glass fallback
+    scene.addMaterial(materials::makeGlass("WindGlassFallback", {0.95f, 0.97f, 1.0f}, 0.02f, 1.52f));
+    // 2: Damp dark slate courtyard pavers (tag 44)
+    {
+        MaterialEntry m = materials::makeClearcoat("CourtyardSlate", {0.065f, 0.070f, 0.078f}, 0.24f, 0.55f, 0.055f);
+        m.gpu.metallic = 0.08f;
+        m.gpu.ior = 1.52f;
+        m.gpu.gltfAuthored = 44u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+    // 3: Brushed anodized aluminum & champagne-gold ribbons (tag 44)
+    {
+        MaterialEntry m = materials::makeMetal("WindRibbonMetal", {0.88f, 0.84f, 0.76f}, 0.16f);
+        m.gpu.metallic = 0.92f;
+        m.gpu.gltfAuthored = 44u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+    // 4: Secondary warm champagne-gold ribbon accent (tag 44)
+    {
+        MaterialEntry m = materials::makeMetal("WindRibbonGold", {0.94f, 0.80f, 0.56f}, 0.15f);
+        m.gpu.metallic = 0.94f;
+        m.gpu.gltfAuthored = 44u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+    // 5: Brushed architectural steel mounting rails (tag 44)
+    {
+        MaterialEntry m = materials::makeMetal("WindSteelTrim", {0.18f, 0.19f, 0.21f}, 0.24f);
+        m.gpu.metallic = 0.88f;
+        m.gpu.gltfAuthored = 44u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+    // 6: Warm mid-dark board-formed brutalist concrete (tag 44)
+    {
+        MaterialEntry m = materials::makeMatte("WindConcrete", {0.26f, 0.245f, 0.225f}, 0.82f);
+        m.gpu.metallic = 0.02f;
+        m.gpu.gltfAuthored = 44u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+}
+
+void updateWindWallLights(Scene& scene, f32 tSec) {
+    auto& lights = scene.dynamicLights();
+    lights.clear();
+    auto addSpot = [&](glm::vec3 pos, f32 radius, glm::vec3 aimTarget, f32 innerDeg, f32 outerDeg,
+                       glm::vec3 color, f32 intensity, f32 maxRange) {
+        DynamicLightGPU dl{};
+        dl.posRadius = glm::vec4(pos, radius);
+        dl.colorIntensity = glm::vec4(color, intensity);
+        dl.dirSpot = glm::vec4(glm::normalize(aimTarget - pos), std::cos(glm::radians(outerDeg)));
+        dl.spotParams = glm::vec4(std::cos(glm::radians(innerDeg)), maxRange, 1.0f, 0.0f);
+        lights.push_back(dl);
+    };
+    constexpr f32 kOriginX = 48.0f;
+    // Low warm golden grazing rim accentuating rippled metallic ribbon waves + cool courtyard sky fill
+    const f32 drift = 0.6f * std::sin(tSec * 0.45f);
+    addSpot({kOriginX + 11.8f, 3.6f, 2.2f + drift}, 1.4f, {kOriginX - 0.5f, 2.8f, -1.8f}, 24.0f, 52.0f,
+            {1.00f, 0.78f, 0.48f}, 165000.0f, 38.0f);
+    addSpot({kOriginX - 5.2f, 9.2f, 6.4f}, 2.4f, {kOriginX, 2.6f, -1.5f}, 30.0f, 60.0f,
+            {0.68f, 0.80f, 0.98f}, 72000.0f, 36.0f);
+}
+
+void configureVelvetMaterials(Scene& scene) {
+    // 0: Dark fallback
+    scene.addMaterial(materials::makeMatte("VelvetFallback", {0.02f, 0.022f, 0.028f}, 0.88f));
+    // 1: Glass fallback
+    scene.addMaterial(materials::makeGlass("VelvetGlassFallback", {0.92f, 0.95f, 1.0f}, 0.02f, 1.50f));
+    // 2: Matte obsidian felt backing beneath pile (tag 45)
+    {
+        MaterialEntry m = materials::makeMatte("VelvetBacking", {0.012f, 0.014f, 0.019f}, 0.90f);
+        m.gpu.gltfAuthored = 45u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+    // 3: Obsidian velvet micro-pile fibers (tag 45, sheen/roughness modulated per fiber crush)
+    {
+        MaterialEntry m = materials::makeMatte("VelvetPile", {1.0f, 1.0f, 1.0f}, 0.65f);
+        m.gpu.sheen = 0.65f;
+        m.gpu.ior = 1.48f;
+        m.gpu.gltfAuthored = 45u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+    // 4: Optional velvet accent chunk (tag 45)
+    {
+        MaterialEntry m = materials::makeMatte("VelvetPileAccent", {1.0f, 1.0f, 1.0f}, 0.60f);
+        m.gpu.sheen = 0.72f;
+        m.gpu.ior = 1.48f;
+        m.gpu.gltfAuthored = 45u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+    // 5: Dark gallery baseboard trim (tag 45)
+    {
+        MaterialEntry m = materials::makeMetal("VelvetTrim", {0.045f, 0.050f, 0.060f}, 0.34f);
+        m.gpu.gltfAuthored = 45u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+    // 6: Dark minimalist concrete gallery walls (tag 45)
+    {
+        MaterialEntry m = materials::makeMatte("VelvetConcrete", {0.085f, 0.092f, 0.105f}, 0.80f);
+        m.gpu.gltfAuthored = 45u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+}
+
+void updateVelvetLights(Scene& scene, f32 /*tSec*/) {
+    auto& lights = scene.dynamicLights();
+    lights.clear();
+    auto addSpot = [&](glm::vec3 pos, f32 radius, glm::vec3 aimTarget, f32 innerDeg, f32 outerDeg,
+                       glm::vec3 color, f32 intensity, f32 maxRange) {
+        DynamicLightGPU dl{};
+        dl.posRadius = glm::vec4(pos, radius);
+        dl.colorIntensity = glm::vec4(color, intensity);
+        dl.dirSpot = glm::vec4(glm::normalize(aimTarget - pos), std::cos(glm::radians(outerDeg)));
+        dl.spotParams = glm::vec4(std::cos(glm::radians(innerDeg)), maxRange, 1.0f, 0.0f);
+        lights.push_back(dl);
+    };
+    constexpr f32 kOriginX = 48.0f;
+    // Crisp cold silver-blue clerestory raking moonlight across crushed velvet footprints & drag arc
+    addSpot({kOriginX + 3.4f, 1.85f, -0.35f}, 0.38f, {kOriginX - 0.15f, 0.0f, 0.10f}, 18.0f, 38.0f,
+            {0.68f, 0.82f, 1.00f}, 54000.0f, 16.0f);
+    addSpot({kOriginX + 2.6f, 2.55f, 1.85f}, 0.65f, {kOriginX - 0.10f, 0.0f, -0.60f}, 24.0f, 48.0f,
+            {0.48f, 0.64f, 0.90f}, 22000.0f, 15.0f);
+}
+
+void configureCiliaMaterials(Scene& scene) {
+    // 0: Obsidian fallback
+    scene.addMaterial(materials::makeMatte("CiliaFallback", {0.02f, 0.025f, 0.038f}, 0.65f));
+    // 1: Refractive luminous amber microfluidic glass droplets
+    scene.addMaterial(materials::makeGlass("AmberDroplet", {1.00f, 0.78f, 0.22f}, 0.010f, 1.46f, {0.06f, 0.36f, 1.80f}, 0.18f));
+    // 2: Dark mirror-etched silicon wafer (tag 46)
+    {
+        MaterialEntry m = materials::makeMetal("SiliconWafer", {0.045f, 0.052f, 0.068f}, 0.09f);
+        m.gpu.metallic = 0.55f;
+        m.gpu.ior = 1.54f;
+        m.gpu.gltfAuthored = 46u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+    // 3: Translucent sapphire dark-field micro-cilia (tag 46)
+    {
+        MaterialEntry m = materials::makeClearcoat("SapphireCilium", {0.42f, 0.62f, 0.96f}, 0.08f, 0.95f, 0.035f);
+        m.gpu.metallic = 0.08f;
+        m.gpu.ior = 1.52f;
+        m.gpu.gltfAuthored = 46u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+    // 4: Optional hero micro-cilia accent (tag 46)
+    {
+        MaterialEntry m = materials::makeClearcoat("SapphireHeroCilium", {0.52f, 0.72f, 1.00f}, 0.07f, 0.96f, 0.03f);
+        m.gpu.metallic = 0.10f;
+        m.gpu.ior = 1.54f;
+        m.gpu.gltfAuthored = 46u << 8u;
+        m.gpu.surfaceFlags |= kMatSfvColMasks;
+        scene.addMaterial(std::move(m));
+    }
+}
+
+struct CiliaDropletSpec {
+    f32 baseX;
+    f32 z;
+    f32 radius;
+};
+
+constexpr CiliaDropletSpec kCiliaDroplets[3] = {
+    {-0.18f,  0.08f, 0.165f},
+    { 0.20f, -0.13f, 0.145f},
+    { 0.44f,  0.19f, 0.125f},
+};
+
+glm::vec3 evalCiliaDropletPos(int idx, f32 tSec) {
+    // Bit-for-bit mirrored in cybr-cilia/src/cybr_cilia/cli.py.
+    constexpr f32 kOriginX = 48.0f;
+    constexpr f32 kWaveK = 2.65f;
+    constexpr f32 kWaveOmega = 2.40f;
+    const auto& d = kCiliaDroplets[idx];
+    const f32 xLocal = d.baseX + (tSec - 6.0f) * 0.11f;
+    const f32 yCenter = 0.22f + 0.045f * std::sin(kWaveK * xLocal - kWaveOmega * tSec) + d.radius * 0.72f;
+    return {kOriginX + xLocal, yCenter, d.z};
+}
+
+u32 createUnitSphereMesh(Scene& scene, const char* name, int segU = 48, int segV = 24) {
+    MeshData m;
+    m.name = name;
+    for (int iv = 0; iv <= segV; ++iv) {
+        const f32 phi = glm::pi<f32>() * static_cast<f32>(iv) / static_cast<f32>(segV);
+        const f32 sy = std::cos(phi);
+        const f32 sr = std::sin(phi);
+        for (int iu = 0; iu <= segU; ++iu) {
+            const f32 th = glm::two_pi<f32>() * static_cast<f32>(iu) / static_cast<f32>(segU);
+            const f32 ct = std::cos(th), st = std::sin(th);
+            glm::vec3 n(sr * ct, sy, sr * st);
+            glm::vec3 t(-st, 0.0f, ct);
+            VertexGPU v{};
+            v.position = n;
+            v.u = static_cast<f32>(iu) / static_cast<f32>(segU);
+            v.normal = n;
+            v.v = static_cast<f32>(iv) / static_cast<f32>(segV);
+            v.tangent = glm::vec4(t, 1.0f);
+            v.color = glm::vec4(1.0f);
+            m.vertices.push_back(v);
+        }
+    }
+    const int row = segU + 1;
+    for (int iv = 0; iv < segV; ++iv) {
+        for (int iu = 0; iu < segU; ++iu) {
+            const u32 a = static_cast<u32>(iv * row + iu);
+            const u32 b = a + 1u;
+            const u32 c = a + static_cast<u32>(row);
+            const u32 d = c + 1u;
+            m.indices.push_back(a); m.indices.push_back(c); m.indices.push_back(b);
+            m.indices.push_back(b); m.indices.push_back(c); m.indices.push_back(d);
+        }
+    }
+    computeBounds(m);
+    return scene.addMesh(std::move(m));
+}
+
+template <typename EntityVec>
+void spawnCiliaDroplets(Scene& scene, EntityVec& outEntities) {
+    const u32 meshId = createUnitSphereMesh(scene, "AmberMicroDroplet", 48, 24);
+    auto& reg = scene.registry();
+    for (int i = 0; i < 3; ++i) {
+        auto e = reg.create();
+        Transform tf{};
+        tf.position = evalCiliaDropletPos(i, 0.0f);
+        const f32 r = kCiliaDroplets[i].radius;
+        tf.scale = {r, r * 0.86f, r};
+        reg.emplace<Transform>(e, tf);
+        reg.emplace<PrevTransform>(e, PrevTransform{tf.matrix()});
+        reg.emplace<MeshRenderer>(e, MeshRenderer{meshId, 1u, true, true});
+        outEntities.push_back(e);
+    }
+}
+
+template <typename EntityVec>
+void updateCiliaDropletsAndLights(Scene& scene, const EntityVec& dropletEntities, f32 tSec, bool resetPrev) {
+    auto& reg = scene.registry();
+    auto& lights = scene.dynamicLights();
+    lights.clear();
+
+    auto addSpot = [&](glm::vec3 pos, f32 radius, glm::vec3 aimTarget, f32 innerDeg, f32 outerDeg,
+                       glm::vec3 color, f32 intensity, f32 maxRange) {
+        DynamicLightGPU dl{};
+        dl.posRadius = glm::vec4(pos, radius);
+        dl.colorIntensity = glm::vec4(color, intensity);
+        dl.dirSpot = glm::vec4(glm::normalize(aimTarget - pos), std::cos(glm::radians(outerDeg)));
+        dl.spotParams = glm::vec4(std::cos(glm::radians(innerDeg)), maxRange, 1.0f, 0.0f);
+        lights.push_back(dl);
+    };
+    auto addPoint = [&](glm::vec3 pos, f32 radius, glm::vec3 color, f32 intensity, f32 maxRange) {
+        DynamicLightGPU dl{};
+        dl.posRadius = glm::vec4(pos, radius);
+        dl.colorIntensity = glm::vec4(color, intensity);
+        dl.dirSpot = glm::vec4(0.0f, -1.0f, 0.0f, -2.0f);
+        dl.spotParams = glm::vec4(0.0f, maxRange, 0.0f, 0.0f);
+        lights.push_back(dl);
+    };
+
+    constexpr f32 kOriginX = 48.0f;
+    // Opposing low-angle dark-field grazing sapphire/silver rim lights
+    addSpot({kOriginX - 3.6f, 0.95f, -2.1f}, 0.55f, {kOriginX + 0.1f, 0.18f, 0.0f}, 24.0f, 52.0f,
+            {0.58f, 0.78f, 1.00f}, 68000.0f, 16.0f);
+    addSpot({kOriginX + 3.4f, 1.05f, 2.2f}, 0.55f, {kOriginX + 0.1f, 0.18f, 0.0f}, 24.0f, 52.0f,
+            {0.68f, 0.86f, 1.00f}, 54000.0f, 16.0f);
+
+    for (size_t i = 0; i < dropletEntities.size() && i < 3; ++i) {
+        auto e = dropletEntities[i];
+        auto& tf = reg.get<Transform>(e);
+        auto& prev = reg.get<PrevTransform>(e);
+        const glm::vec3 pNew = evalCiliaDropletPos(static_cast<int>(i), tSec);
+        if (!resetPrev) {
+            prev = PrevTransform{tf.matrix()};
+        }
+        tf.position = pNew;
+        if (resetPrev) {
+            prev = PrevTransform{tf.matrix()};
+        }
+        // Synchronized warm golden caustic glow right beneath each refractive amber droplet
+        addPoint({pNew.x, 0.09f, pNew.z}, 0.09f, {1.00f, 0.68f, 0.14f}, 18000.0f, 3.8f);
+        // Subtle overhead glint accentuating crisp amber refraction
+        addPoint({pNew.x - 0.12f, pNew.y + 0.42f, pNew.z + 0.12f}, 0.08f, {1.00f, 0.86f, 0.52f}, 9500.0f, 4.2f);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -563,7 +861,7 @@ int main(int argc, char** argv) {
     if (!parseArgs(argc, argv, opt)) {
         std::cerr << "Usage: " << argv[0]
                   << " <track.txt> <width> <height> <spp> <out.rgba> <meadow.bin> <debugView> <wind.nodes> [hdri_path]"
-                  << " [--upscaler rr|sr|tsr] [--scale 1.0] [--style organic|prism|abyssal|cyber|mobius] [--bounces N] [--tex-dir <dir>] [--clay] [--direct-frame] [--no-tiling]\n";
+                  << " [--upscaler rr|sr|tsr] [--scale 1.0] [--style organic|prism|abyssal|cyber|mobius|windwall|velvet|cilia] [--bounces N] [--tex-dir <dir>] [--clay] [--direct-frame] [--no-tiling]\n";
         return 1;
     }
     if (opt.spp != 1) {
@@ -575,7 +873,11 @@ int main(int argc, char** argv) {
     const bool isAbyssal = (opt.style == "abyssal");
     const bool isMobius = (opt.style == "mobius");
     const bool isCyber = (opt.style == "cyber") || isMobius;
-    const u32 maxBounces = (opt.maxBounces > 0) ? static_cast<u32>(opt.maxBounces) : ((isPrism || isAbyssal || isCyber) ? 3u : 3u);
+    const bool isWindWall = (opt.style == "windwall");
+    const bool isVelvet = (opt.style == "velvet");
+    const bool isCilia = (opt.style == "cilia");
+    const bool isShowcase = isWindWall || isVelvet || isCilia;
+    const u32 maxBounces = (opt.maxBounces > 0) ? static_cast<u32>(opt.maxBounces) : (isCilia ? 4u : 3u);
 
     Scene scene;
     scene.clear();
@@ -585,6 +887,12 @@ int main(int argc, char** argv) {
         configureAbyssalMaterials(scene);
     } else if (isCyber && !opt.clay) {
         configureCyberMaterials(scene, opt.texDir);
+    } else if (isWindWall && !opt.clay) {
+        configureWindWallMaterials(scene);
+    } else if (isVelvet && !opt.clay) {
+        configureVelvetMaterials(scene);
+    } else if (isCilia && !opt.clay) {
+        configureCiliaMaterials(scene);
     } else {
         configureMaterials(scene, opt.clay);
     }
@@ -626,13 +934,13 @@ int main(int argc, char** argv) {
         }
         computeBounds(m);
         const f32 spanX = m.aabbMax.x - m.aabbMin.x;
-        // Skip the wide bare horizon skirt in tiled meadow modes; allow continuous outer walls in abyssal & cyber modes.
-        if (!isAbyssal && !isCyber && spanX >= 12.0f) {
+        // Skip the wide bare horizon skirt in tiled meadow modes; allow continuous outer walls in abyssal, cyber & showcase modes.
+        if (!isAbyssal && !isCyber && !isShowcase && spanX >= 12.0f) {
             continue;
         }
         const bool isAnemoneColumn = isAbyssal && (h[0] == 5u);
         const bool isStaticAbyssal = isAbyssal && (h[0] <= 2u || h[0] == 5u || h[0] >= 10u);
-        const bool isDynamic = isCyber ? (h[0] == 3u || h[0] == 4u) : (isAbyssal ? !isStaticAbyssal : (h[0] >= 3u));
+        const bool isDynamic = (isCyber || isShowcase) ? (h[0] == 3u || h[0] == 4u) : (isAbyssal ? !isStaticAbyssal : (h[0] >= 3u));
         if (isDynamic) {
             m.dynamic = true;
             m.deform.kind = 8;
@@ -675,6 +983,10 @@ int main(int argc, char** argv) {
     if (isPrism) {
         spawnPrismSculpture(scene);
     }
+    std::vector<decltype(scene.registry().create())> ciliaDroplets;
+    if (isCilia && !opt.clay) {
+        spawnCiliaDroplets(scene, ciliaDroplets);
+    }
     std::cout << "LOADED chunks=" << group << " verts=" << totalVerts << " tris=" << totalTris
               << " tiling=" << (opt.tiling ? "5x5" : "1x1") << " style=" << opt.style
               << " bounces=" << maxBounces << " clay=" << (opt.clay ? 1 : 0) << std::endl;
@@ -688,9 +1000,12 @@ int main(int argc, char** argv) {
     env.envMapRotationDeg = 0.0f;
     env.envMapPreserveRadiance = false;
     env.envMapAutoPeakDir = false;
-    env.fogDensity = (isCyber && !opt.clay) ? 0.016f : ((isAbyssal && !opt.clay) ? 0.014f : 0.0f);
-    env.fogHeightFalloff = isCyber ? 0.14f : (isAbyssal ? 0.032f : 0.055f);
-    env.godRayStrength = isAbyssal ? 0.55f : 0.65f;
+    env.fogDensity = (isWindWall && !opt.clay) ? 0.014f
+                   : (isVelvet && !opt.clay) ? 0.022f
+                   : (isCyber && !opt.clay) ? 0.016f
+                   : ((isAbyssal && !opt.clay) ? 0.014f : 0.0f);
+    env.fogHeightFalloff = isVelvet ? 0.24f : (isWindWall ? 0.09f : (isCyber ? 0.14f : (isAbyssal ? 0.032f : 0.055f)));
+    env.godRayStrength = isVelvet ? 1.15f : (isWindWall ? 0.88f : (isAbyssal ? 0.55f : 0.65f));
     env.hgG = isCyber ? 0.70f : (isAbyssal ? 0.76f : 0.72f);
     if (!opt.hdriPath.empty()) {
         env.envMapPath = std::filesystem::absolute(opt.hdriPath).string();
@@ -704,6 +1019,12 @@ int main(int argc, char** argv) {
         updateMobiusLights(scene, 0.0f);
     } else if (isCyber && !opt.clay) {
         updateCyberLights(scene, 0.0f);
+    } else if (isWindWall && !opt.clay) {
+        updateWindWallLights(scene, 0.0f);
+    } else if (isVelvet && !opt.clay) {
+        updateVelvetLights(scene, 0.0f);
+    } else if (isCilia && !opt.clay) {
+        updateCiliaDropletsAndLights(scene, ciliaDroplets, 0.0f, true);
     }
 
     RendererSettings settings;
@@ -713,29 +1034,29 @@ int main(int argc, char** argv) {
     settings.hdrOutputEnabled = false;
     settings.dlssFrameGenEnabled = false;
     settings.fireParticlesEnabled = false;
-    settings.volumetricEnabled = (isAbyssal || isCyber) && !opt.clay;
-    settings.bloomEnabled = (isAbyssal || isCyber) && !opt.clay;
-    settings.bloomStrength = isCyber ? 0.022f : (isAbyssal ? 0.012f : 0.014f);
+    settings.volumetricEnabled = (isAbyssal || isCyber || isWindWall || isVelvet) && !opt.clay;
+    settings.bloomEnabled = (isAbyssal || isCyber || isShowcase) && !opt.clay;
+    settings.bloomStrength = isCilia ? 0.018f : (isWindWall ? 0.016f : (isVelvet ? 0.010f : (isCyber ? 0.022f : (isAbyssal ? 0.012f : 0.014f))));
     settings.dispersionEnabled = true;
     settings.restirDIEnabled = true;
     settings.radianceCacheEnabled = true;
     settings.restirGIEnabled = false;
     settings.denoiserEnabled = true;
     settings.dofEnabled = true;
-    settings.filmGrainEnabled = isCyber && !opt.clay;
-    settings.filmGrainStrength = isCyber ? 0.0045f : 0.0f;
-    settings.chromaticAberrationEnabled = isCyber && !opt.clay;
-    settings.chromaticAberration = isCyber ? 0.0007f : 0.0f;
+    settings.filmGrainEnabled = (isCyber || isShowcase) && !opt.clay;
+    settings.filmGrainStrength = isVelvet ? 0.0060f : ((isCyber || isShowcase) ? 0.0040f : 0.0f);
+    settings.chromaticAberrationEnabled = (isCyber || isCilia) && !opt.clay;
+    settings.chromaticAberration = isCilia ? 0.0005f : (isCyber ? 0.0007f : 0.0f);
     settings.vignetteEnabled = !opt.clay;
-    settings.vignetteStrength = isCyber ? 0.24f : (isAbyssal ? 0.24f : (isPrism ? 0.18f : 0.16f));
+    settings.vignetteStrength = isVelvet ? 0.28f : (isCilia ? 0.26f : (isWindWall ? 0.18f : (isCyber ? 0.24f : (isAbyssal ? 0.24f : (isPrism ? 0.18f : 0.16f)))));
     settings.motionBlurEnabled = !opt.clay;
     settings.motionBlurStrength = 0.14f;
     settings.colorGradingEnabled = !opt.clay;
-    settings.colorTemperature = isCyber ? 0.00f : (isAbyssal ? 0.02f : (isPrism ? -0.04f : 0.05f));
+    settings.colorTemperature = isVelvet ? -0.05f : (isWindWall ? 0.04f : (isCilia ? -0.03f : (isCyber ? 0.00f : (isAbyssal ? 0.02f : (isPrism ? -0.04f : 0.05f)))));
     settings.colorTint = 0.0f;
-    settings.colorContrast = isCyber ? 1.08f : (isAbyssal ? 1.12f : (isPrism ? 1.18f : 1.06f));
-    settings.colorSaturation = isCyber ? 1.12f : (isAbyssal ? 1.14f : (isPrism ? 1.28f : 1.10f));
-    settings.sharpenStrength = isCyber ? 0.24f : (isPrism ? 0.26f : 0.22f);
+    settings.colorContrast = isVelvet ? 1.12f : (isCilia ? 1.10f : (isWindWall ? 1.07f : (isCyber ? 1.08f : (isAbyssal ? 1.12f : (isPrism ? 1.18f : 1.06f)))));
+    settings.colorSaturation = isVelvet ? 0.92f : (isCilia ? 1.16f : (isWindWall ? 1.08f : (isCyber ? 1.12f : (isAbyssal ? 1.14f : (isPrism ? 1.28f : 1.10f)))));
+    settings.sharpenStrength = isShowcase ? 0.22f : (isCyber ? 0.24f : (isPrism ? 0.26f : 0.22f));
     settings.maxBounces = maxBounces;
     settings.atrousPasses = (opt.upscaler == UpscalerMode::DLSS_RR) ? 0u : 4u;
     settings.toneMapper = (isCyber && !opt.clay) ? ToneMapperMode::ACES : ToneMapperMode::AgX;
@@ -809,6 +1130,15 @@ int main(int argc, char** argv) {
             updateMobiusLights(sc, simTime);
         } else if (isCyber && !opt.clay) {
             updateCyberLights(sc, time / 24.0f);
+        } else if (isWindWall && !opt.clay) {
+            const f32 simTime = (unused > 0.0f) ? unused : (time / 24.0f);
+            updateWindWallLights(sc, simTime);
+        } else if (isVelvet && !opt.clay) {
+            const f32 simTime = (unused > 0.0f) ? unused : (time / 24.0f);
+            updateVelvetLights(sc, simTime);
+        } else if (isCilia && !opt.clay) {
+            const f32 simTime = (unused > 0.0f) ? unused : (time / 24.0f);
+            updateCiliaDropletsAndLights(sc, ciliaDroplets, simTime, idx == 0u || cut);
         }
         for (auto& m : sc.meshes()) {
             if (m.dynamic) {

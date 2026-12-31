@@ -31,7 +31,10 @@ void shootSurface(uint i, uint local, Stalk b) {
     bool bubbletip = species == 7;
     bool snakelocks = species == 8;
     bool cyber = species == 9;
-    float splitT = (magnifica ? float(rows - 7) : cyber ? float(rows - 3) : float(rows - 6)) / float(rows - 1);
+    bool windRibbon = species == 10;
+    bool velvetPile = species == 11;
+    bool microCilium = species == 12;
+    float splitT = (magnifica ? float(rows - 7) : (cyber || velvetPile || microCilium) ? float(rows - 3) : windRibbon ? float(rows - 2) : float(rows - 6)) / float(rows - 1);
     float seam = (floor(seed * 19.) - 9.) / 21.;
     float crack = exp(-pow(abs((u - seam) * float(halfN - 1) * .54), 2.));
     float damaged = step(.54, age) * step(.5, seed);
@@ -39,7 +42,7 @@ void shootSurface(uint i, uint local, Stalk b) {
     float along = t - split * pow(t, 4.);
     if (ear) along = age;
     if (shaft) along = t;
-    if (magnifica || bubbletip || snakelocks || cyber) along = min(1., t / splitT);
+    if (magnifica || bubbletip || snakelocks || cyber || windRibbon || velvetPile || microCilium) along = min(1., t / splitT);
 
     uint offset = uint(b.root.x + .5);
     RodPoints rods = RodPoints(pc.frameAddr);
@@ -58,7 +61,7 @@ void shootSurface(uint i, uint local, Stalk b) {
     vec3 axis = normalize((p1.xyz - p0.xyz) * 6. * r * s + d0.xyz * s * (1. - 3. * r) + d1.xyz * r * (3. * r - 2.));
     vec3 radial = vec3(cos(az), 0, sin(az));
     vec3 side = vec3(-sin(az), 0, cos(az));
-    if (cyber) {
+    if (cyber || windRibbon || velvetPile || microCilium) {
         // Temporally stable, singularity-free frame anchored to static per-fiber reference (az, twist) & root tangent.
         vec3 axis0 = normalize(rods.p[offset + 1u].xyz - rods.p[offset].xyz);
         float rt = clamp(twist, -0.999, 0.999);
@@ -86,10 +89,49 @@ void shootSurface(uint i, uint local, Stalk b) {
     float emitAmp = 0.0;
     float y = t;
 
-    if (ear || shaft || magnifica || bubbletip || snakelocks || cyber) {
+    if (ear || shaft || magnifica || bubbletip || snakelocks || cyber || windRibbon || velvetPile || microCilium) {
         float angle = float(idx) * 6.2831853 / float(width);
         vec3 radDir = cos(angle) * side + sin(angle) * face;
-        if (cyber) {
+        if (windRibbon) {
+            // Suspended flat anodized aluminum / champagne-gold metallic ribbon with torsional twist (origin.w).
+            float capU = clamp((t - splitT) / max(1e-4, 1. - splitT), 0., 1.);
+            float twAng = origin.w;
+            vec3 rSide = cos(twAng) * side + sin(twAng) * face;
+            vec3 rFace = cos(twAng) * face - sin(twAng) * side;
+            float ca = cos(angle), sa = sin(angle);
+            float capScale = mix(1.0, 0.04, capU);
+            float rw = w * capScale;
+            float rt = w * 0.12 * capScale;
+            p += rSide * (rw * ca) + rFace * (rt * sa);
+            vec3 surfN = normalize(rSide * (0.12 * ca) + rFace * sa);
+            N = (capU < 0.001) ? surfN : normalize(mix(surfN, axis, capU));
+            albedo = mix(vec3(0.82, 0.84, 0.87), vec3(0.94, 0.80, 0.56), smoothstep(0.18, 0.82, seed));
+            emitAmp = 0.0;
+            x = float(idx) / float(width);
+            y = 24.0 + t;
+        } else if (velvetPile) {
+            // Tapered obsidian velvet micro-pile fiber; origin.w encodes lodging crush mask [0..1] (zero emission).
+            float capU = clamp((t - splitT) / max(1e-4, 1. - splitT), 0., 1.);
+            float crush = clamp(origin.w, 0.0, 1.0);
+            float wPile = w * (1.0 - 0.65 * along) * mix(1.0, 0.04, capU);
+            p += radDir * wPile + axis * (wPile * 0.18 * capU);
+            N = (capU < 0.001) ? radDir : normalize(mix(radDir, axis, capU));
+            albedo = mix(vec3(0.014, 0.017, 0.024), vec3(0.16, 0.20, 0.27), crush * (0.55 + 0.45 * along));
+            emitAmp = crush;
+            x = float(idx) / float(width);
+            y = 26.0 + t;
+        } else if (microCilium) {
+            // Slender translucent sapphire micro-cilium with hemispherical dome; origin.w stores crest weight.
+            float thetaCap = clamp((t - splitT) / max(1e-4, 1. - splitT), 0., 1.) * 1.5707963;
+            float wShaft = w * (1.0 - 0.42 * pow(along, 1.4));
+            float wRad = wShaft * max(0.02, cos(thetaCap));
+            N = normalize(radDir * cos(thetaCap) + axis * sin(thetaCap));
+            p += radDir * wRad + axis * (wShaft * sin(thetaCap));
+            albedo = mix(vec3(0.28, 0.44, 0.74), vec3(0.76, 0.88, 1.00), smoothstep(0.15, 0.95, along) * (0.65 + 0.35 * seed));
+            emitAmp = clamp(origin.w, 0.0, 1.5);
+            x = float(idx) / float(width);
+            y = 28.0 + t;
+        } else if (cyber) {
             // Precision cleaved smoked-quartz optical fiber with micro-beveled end-face & physical coupling variance.
             float capU = clamp((t - splitT) / max(1e-4, 1. - splitT), 0., 1.);
             float collarRing = (age > 0.5) ? (0.28 * exp(-pow((along - 0.85) / 0.035, 2.))) : 0.0;
@@ -231,6 +273,6 @@ void shootSurface(uint i, uint local, Stalk b) {
     leaf.tangent = vec4(axis, 1.);
     leaf.u = x;
     leaf.v = y;
-    leaf.color = cyber ? vec4(albedo, emitAmp) : vec4(albedo, seed);
+    leaf.color = (cyber || windRibbon || velvetPile || microCilium) ? vec4(albedo, emitAmp) : vec4(albedo, seed);
     pc.dst.v[i] = leaf;
 }
