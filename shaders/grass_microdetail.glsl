@@ -178,13 +178,12 @@ void applyBotanicalMicroDetail(HitSurface hit, vec3 V, inout SurfaceSample surf)
     }
     if (cyberTag == 45u) {
         if (matId == 3u) {
-            // Physical velvet micro-pile directional sheen driven by lodging crush mask (zero emission)
+            // Gate bsdf.glsl Charlie sheen (sheenMask = 1 - metallic*2.8) strictly ON inside crushed footprints/drag arc.
             float crush = clamp(hit.color.a, 0.0, 1.0);
-            float ndv = max(0.0, dot(surf.normal, V));
-            float rimSheen = pow(1.0 - ndv, 3.0) * (0.25 + 0.75 * crush);
-            surf.albedo = mix(surf.albedo, surf.albedo * 1.45 + vec3(0.045, 0.060, 0.088), rimSheen * 0.55);
-            surf.roughness = mix(0.76, 0.22, crush);
-            surf.metallic = mix(0.0, 0.14, crush);
+            float c2 = smoothstep(0.12, 0.85, crush);
+            surf.albedo = mix(vec3(0.008, 0.010, 0.015), vec3(0.24, 0.30, 0.40), c2);
+            surf.roughness = mix(0.88, 0.22, c2);
+            surf.metallic = mix(0.42, 0.0, c2);
         } else if (matId == 2u) {
             float weave = cgNoise((hit.pos.xz - vec2(48.0, 0.0)) * 28.0);
             surf.albedo *= (0.84 + 0.30 * weave);
@@ -198,13 +197,15 @@ void applyBotanicalMicroDetail(HitSurface hit, vec3 V, inout SurfaceSample surf)
     }
     if (cyberTag == 46u) {
         if (matId == 3u) {
-            // Translucent sapphire dark-field micro-cilia with grazing Fresnel edge scatter
+            // Translucent dark-sapphire dark-field micro-cilia with crisp silver-cyan grazing rim scatter
             float t = clamp(hit.uv.y - 28.0, 0.0, 1.0);
             float micro = cgNoise(vec2(hit.uv.x * 20.0, t * 72.0));
-            float rim = pow(1.0 - max(0.0, dot(surf.normal, V)), 2.4);
+            float rim = pow(1.0 - max(0.0, dot(surf.normal, V)), 3.2);
             float crest = clamp(hit.color.a, 0.0, 1.5);
-            surf.roughness = mix(0.06, 0.14, micro);
-            surf.emissive += vec3(0.46, 0.68, 1.00) * (rim * (0.10 + 0.18 * crest) * preExposureLMax());
+            surf.albedo = mix(vec3(0.030, 0.055, 0.125), vec3(0.095, 0.155, 0.275), t);
+            surf.metallic = 0.25;
+            surf.roughness = mix(0.05, 0.12, micro);
+            surf.emissive += vec3(0.48, 0.72, 1.00) * (rim * (0.03 + 0.08 * crest) * preExposureLMax());
         } else if (matId == 2u) {
             // Mirror-dark etched silicon wafer with faint micro-lithography grid
             vec2 wp = hit.pos.xz - vec2(48.0, 0.0);
