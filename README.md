@@ -8,21 +8,27 @@ Extracted from `cybrvybe-first-light` into a clean, self-contained repository wi
 
 ## Animated Showcase Gallery
 
-### Cybernetic Fiber-Optic Möbius Strip (V3) — Obsidian Rotunda, 7-Cut Kino & Codex `Breath-Relay`
+### Cybernetic Fiber-Optic Möbius Strip (V4) — Eye-Level Kino, Codex `Breath-Intercept` & Score
 
-`36,000` hair-fine cleaved smoked-quartz optical glass filaments (`34,000` fine `pages=1` + `2,000` hero relay spires `pages=2` with brushed champagne-gold ferrules) planted with area-preserving blue-noise Jacobian sampling across the full `4π` single-sided surface of a hovering, watertight CNC dual-rail anodized-titanium Möbius core with inlaid brushed copper edge rails (`6,400` verts / `12,800` tris, `0` boundary edges), housed inside a seamless dark curved architectural **obsidian rotunda cyclorama** with a circular skylight oculus, `4` slender overhead softbox arcs, multi-tiered copper-inlaid stator plinth, and an **overhead-only `k=4` studio lighting dome** (`2,750,169` verts / `5,349,344` tris). Driven by a `72 Hz` per-fiber 2nd-order elastic cantilever ODE solver (`arc_err = 2.35e-14`, core/floor pen `0.000 mm`, min tip `120.5 mm`, `9` detected `4π` wave collisions) with PCHIP speed ramping (`~0.34–0.42×` slow-motion across wave collisions).
+`36,000` hair-fine cleaved smoked-quartz optical glass filaments (`34,000` fine `pages=1` + `2,000` hero relay spires `pages=2` with brushed champagne-gold ferrules) planted with area-preserving blue-noise Jacobian sampling across the full `4π` single-sided surface of a hovering, watertight CNC dual-rail anodized-titanium Möbius core with inlaid brushed copper edge rails (`6,400` verts / `12,800` tris, `0` boundary edges), housed inside a seamless dark curved architectural **obsidian rotunda cyclorama** with a circular skylight oculus, `4` slender overhead softbox arcs, multi-tiered copper-inlaid stator plinth, and an **overhead-only `k=4` studio lighting dome** (`2,750,169` verts / `5,349,344` tris). Driven by a `72 Hz` per-fiber 2nd-order elastic cantilever ODE solver (`arc_err = 2.35e-14`, core/floor pen `0.000 mm`, min tip `120.5 mm`, `9` detected `4π` wave collisions) with PCHIP speed ramping (`~0.34–0.43×` slow-motion across wave collisions).
 
-- **6-Shot Kino Cinematography (`7` cuts in Director's Cut):** `macro` (grazing `45 mm f/3.2` live-crest cleaved tips), `floor` (ultra-low wet honed-basalt reflection skim past the stator plinth), `portal` (axial fly-through plunging straight through the hollow `1.37 m` glowing eye), `rider` (upper-arc FPV optical-fiber canyon coaster), `eclipse` (high axial infinity zenith), and `hero` (dramatic wide pullback).
-- **Rendering (`DLSS_RR`, `scale=0.75`, `4` bounces, `24 fps`):** lookdev `129.21 ms` avg (`7.74 fps` GPU, p95 `164.45 ms`); master `1920×1080` continuous `hero` **`180.30 ms` avg (`5.55 fps`, p95 `345.29 ms`)**; synchronized `960×540` Relay secondary feeds `macro 81.58 ms` (`12.26 fps`), `rider 96.58 ms` (`10.35 fps`), `portal 64.28 ms` (`15.56 fps`), `floor 61.64 ms` (`16.22 fps`), `eclipse 95.02 ms` (`10.52 fps`).
-- **Tactile Sound & Motion Design:** `cybr_grass.sound` (zero additive sine chords, FM choirs, or arpeggios — standalone broadband room pressure, noise-excited titanium/glass resonators, brittle fiber micro-crackles, Doppler air-rush gusts, damped sub-pressure impacts & dual-contact shutters at **`-16.2 LUFS` / `-4.7 dBFS` peak**, plus native `--audio-stems` auto-detection for 48 kHz Codex ferro stem remixing; V3 masters measured **`-17.3 LUFS`, `LRA 6.0 LU`, `-4.8 dBFS` peak** Cinema & **`-17.3 LUFS`, `LRA 6.6 LU`, `-3.7 dBFS` peak** Relay) + `cybr_grass.motion_design` (LUT pyramid linear-light halation, anamorphic star glare, and **Codex `Breath-Relay` 9-aperture multi-plane parallax array** with 45°-chamfered circuit links, animated amber/cyan tracers, Cascadia Mono `CAM 01..06` / `01B..03B` labels & live `00:SS.FF` timecode).
+- **6 Eye-Level / Low-Angle / Macro Kino Shots (zero bird's-eye or surveillance angles):** `macro` (grazing `45 mm f/3.2` live-crest cleaved tips), `floor` (ultra-low wet honed-basalt reflection skim past the stator plinth), `aperture_glide` (horizontal dolly across the floating glowing loop), `rider` (upper-arc FPV optical-fiber canyon coaster cutting hard on the `7.62s` drop), `twist_sweep` (eye-level sweep around the `90°` vertical titanium/copper twist neck), and `hero` (wide pullback finale).
+- **Rendering (`DLSS_RR`, `scale=0.75`, `4` bounces, `24 fps`):** lookdev `120.66 ms` avg (`8.29 fps` GPU, p95 `164.63 ms`); master `1920×1080` Cinema Cuts 0–4 `188.72 ms` avg (`5.30 fps`, p95 `309.09 ms`), continuous `hero` **`102.41 ms` avg (`9.76 fps`, p95 `118.77 ms`)**; `960×540` Intercept feeds (`301` slots each): `macro 84.06 ms`, `rider 111.08 ms`, `twist_sweep 45.10 ms` (`22.17 fps`), `floor 59.73 ms` (`16.74 fps`).
+- **Score-First Audio & `Breath-Intercept` Motion Design:** `cybr_grass.sound` (supports `--score-wav` preserving full dynamic/spectral clarity with ultra-restrained sub-weight kisses & shutter ticks — V4 masters measured **`-14.3 LUFS`, `LRA 15.4 LU`, `-2.1 dBFS` peak** — plus a clean standalone D-minor analog string & crystalline glass-bell procedural score with zero muddy sub-rumble soup) + `cybr_grass.motion_design` (**Codex `Breath-Intercept` full-bleed darkroom optical contact-print collage** featuring torn/stepped film masks, silver-cyan emulsion, solarized negative flash, hot amber burn, flying-spot scanline sweeps & live projected wave-crest reticle).
 
-| **V3 Kino Director's Cut (7 Cuts, `0.34×` Slow-Mo Collision)** | **V3 Codex `Breath-Relay` (9-Aperture Parallax Array)** |
+| **Flagship: V4 Cinema Director's Cut (6 Eye-Level / Macro Cuts)** | **Alternate Cut: Codex Breath-Intercept (Darkroom Optical Collage)** |
 |---|---|
-| ![Cybernetic fiber-optic Mobius strip V3 cinema director's cut](media/cyber_mobius_cinema.gif) | ![Cybernetic fiber-optic Mobius V3 Breath-Relay parallax array](media/cyber_mobius_relay.gif) |
-| Obsidian rotunda, grazing `45mm` macro, portal dive, FPV rider, floor skim & zenith | Synchronized multi-plane feeds drifting in negative space w/ circuit tracers & timecode |
+| ![Cybernetic fiber-optic Mobius strip V4 cinema director's cut](media/cyber_mobius_cinema.gif) | ![Cybernetic fiber-optic Mobius V4 Breath-Intercept darkroom collage](media/cyber_mobius_intercept.gif) |
+| Obsidian rotunda, grazing `45mm` macro, horizontal aperture glide, FPV rider & twist sweep | Full-bleed hero w/ torn contact prints, silver-cyan emulsion, amber burn & scanline sweeps |
 
-![Cybernetic Fiber-Optic Mobius V3 Cinema contact sheet](media/cyber_mobius_cinema_sheet.jpg)
-![Cybernetic Fiber-Optic Mobius V3 Breath-Relay contact sheet](media/cyber_mobius_contact_sheet.jpg)
+![Cybernetic Fiber-Optic Mobius V4 Cinema contact sheet](media/cyber_mobius_cinema_sheet.jpg)
+
+<details>
+<summary>Alternate Cut Contact Sheet — Codex Breath-Intercept</summary>
+
+![Cybernetic Fiber-Optic Mobius V4 Breath-Intercept contact sheet](media/cyber_mobius_contact_sheet.jpg)
+
+</details>
 
 ---
 
@@ -94,8 +100,8 @@ Static renders produced directly by standalone CUDA + Python/NumPy/OpenCV (`1280
 | **Standalone CUDA Renderer & PBD** | [`cuda/`](cuda/) · [`tools/build_cuda.py`](tools/build_cuda.py) | `cybr_grass_sward`, `cybr_grass_crosswind`, `cybr_grass_shock`, `cybr_grass_fold` (analytic sunrise sky or optional HDR), 120 Hz `cybr_grass_pbd` Coulomb contact solver, and zero-dep `cybr_grass_camera`. |
 | **GLSL Foliage Shaders** | [`shaders/`](shaders/) | Clean grass/clover/wildflower Vulkan compute deformation (`deform.comp`, `culm.glsl`, `trefoil.glsl`, `corolla.glsl`, `lamina.glsl`, `fescue.glsl`, `cereal.glsl`) and ray-query shading pack. |
 | **Blender Macro Study** | [`python/cybr_grass/blender_macro.py`](python/cybr_grass/blender_macro.py) | Parameterized Blender 4.x Cycles folded-leaf & dew-droplet builder (safe to import without `bpy`; Nishita sky fallback). |
-| **Sound Engine** | [`python/cybr_grass/sound.py`](python/cybr_grass/sound.py) | Standalone 48 kHz tactile acoustic stereo synthesis & mastering (zero sine chords/arpeggios; broadband room pressure, noise-excited resonators, brittle fiber micro-crackles, air-rush gusts, sub-pressure impacts, dual-contact shutter foley, 8-tap gallery reverb, and auto-detected drop-in `--audio-stems` remixing). |
-| **Motion Design & Optics** | [`python/cybr_grass/motion_design.py`](python/cybr_grass/motion_design.py) | Monotonic PCHIP speed ramping, exact pinhole 3D-to-screen projection, fast LUT pyramid linear-light optical halation & anamorphic glare, Codex `Breath-Relay` 9-aperture parallax array w/ circuit tracers & Cascadia Mono telemetry, and `Breath-Focus` sliding apertures. |
+| **Sound Engine** | [`python/cybr_grass/sound.py`](python/cybr_grass/sound.py) | Score-first 48 kHz stereo audio engine (`--score-wav` preserving orchestral clarity with restrained sub-weight kisses & shutter ticks, plus standalone D-minor analog string & glass-bell procedural score, equal-power panning, and dark hall reflections). |
+| **Motion Design & Optics** | [`python/cybr_grass/motion_design.py`](python/cybr_grass/motion_design.py) | Monotonic PCHIP speed ramping, exact pinhole 3D-to-screen projection, fast LUT pyramid linear-light optical halation & anamorphic glare, and Codex `Breath-Intercept` full-bleed darkroom optical contact-print collage (plus legacy `Breath-Focus` / `Breath-Relay` helpers). |
 | **Optional CybrVybe Adapter** | [`integrations/cybrvybe/`](integrations/cybrvybe/) | Wire-compatible `.bin`/`.nodes` exporter and reference headless host build script. |
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for coordinate conventions, binary formats, and known limitations.

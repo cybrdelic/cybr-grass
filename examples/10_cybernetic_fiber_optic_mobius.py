@@ -1,22 +1,21 @@
-"""V3 1080p 24 fps Cybernetic Fiber-Optic Mobius Strip — Obsidian Rotunda, 6 Kino Shots & Breath-Relay.
+"""V4 1080p 24 fps Cybernetic Fiber-Optic Mobius Strip — Eye-Level Kino, Breath-Intercept & Score.
 
-Upgrades over V2:
-  - Seamless dark curved architectural obsidian rotunda + circular skylight oculus
-    with strictly overhead high-contrast k=4 studio softbox strips (zero blocky pillars
-    or blinding eye-level sky cutouts)
-  - 6 dramatic collision-free Kino cameras: hero, live-crest 78mm f/2.0 macro,
-    upper-arc FPV surface rider, glowing-eye portal dive, wet basalt floor skim,
-    and high axial eclipse zenith
-  - Dual 1080p 24fps bt709 deliverables muxed with tactile physical / Codex-stem audio:
-      1. cybr_grass_mobius_v3_cinema.mp4  (7-cut Kino Director's Cut + optical halation)
-      2. cybr_grass_mobius_v3_relay.mp4   (Codex Breath-Relay 9-aperture parallax array)
+Changes over V3:
+  - Removed all eagle-eye / bird's-eye shots (portal, eclipse) and the 9-camera
+    Breath-Relay surveillance grid
+  - Added two eye-level cinema shots: horizontal ``aperture_glide`` dolly through
+    the floating glowing loop and ``twist_sweep`` whip around the 90-degree
+    vertical titanium/copper twist neck
+  - Replaced Breath-Relay with Codex ``Breath-Intercept`` full-bleed darkroom
+    optical contact-print collage (torn/stepped film masks, silver-cyan &
+    solarized negative processes, flying-spot scanline sweeps, live crest reticle)
+  - Score-first musical audio via ``--score-wav`` (or standalone dark-cinematic
+    D-minor string + glass-bell procedural score) with restrained tactile accents
 
 Usage:
-    python examples/10_cybernetic_fiber_optic_mobius.py --mode lookdev --bake-only
     python examples/10_cybernetic_fiber_optic_mobius.py --mode lookdev --upscaler rr --scale 0.75 --bounces 4
-    python examples/10_cybernetic_fiber_optic_mobius.py --mode master --bake-only
     python examples/10_cybernetic_fiber_optic_mobius.py --mode master --upscaler rr --scale 0.75 --bounces 4 --render-only
-    python examples/10_cybernetic_fiber_optic_mobius.py --mode master --encode-only --audio-stems path/to/stems
+    python examples/10_cybernetic_fiber_optic_mobius.py --mode master --encode-only --score-wav path/to/score.wav --score-offset 26.0
 """
 
 from __future__ import annotations
@@ -40,12 +39,12 @@ if str(ROOT / "python") not in sys.path:
 
 from cybr_grass import (
     apply_cinema_halation,
-    compose_relay_frame,
+    compose_intercept_frame,
     encode_muxed_video,
+    intercept_burn_cues,
     pack_cybrvybe_nodes,
     pchip_speed_ramp,
     project_world_to_screen,
-    relay_cue_events,
     ring_indices,
     synthesize_mobius_soundtrack,
     unit,
@@ -60,9 +59,9 @@ FPS = 24
 DURATION_S = 15.0
 TOTAL_FRAMES = int(round(FPS * DURATION_S))  # 360
 PREROLL_FRAMES = 6
-RELAY_W, RELAY_H = 960, 540
-RELAY_ACTIVE_F0 = 34
-RELAY_ACTIVE_F1 = 348  # Covers full Breath-Relay exit through t = 14.50s
+INTERCEPT_W, INTERCEPT_H = 960, 540
+INTERCEPT_ACTIVE_F0 = 36
+INTERCEPT_ACTIVE_F1 = 330  # Covers all Breath-Intercept fragments (1.55..13.55s)
 
 # Shared closed-form Mobius geometry & wave constants (mirrored in film_grass.cpp:updateMobiusLights).
 MOBIUS_R_MM = 235.0          # 1.88 m world radius
@@ -97,18 +96,17 @@ PCHIP_ANCHORS: tuple[tuple[float, float], ...] = (
     (15.0, 14.30),
 )
 
-LOOKDEV_SHOTS = ("hero", "macro", "rider", "portal", "floor", "eclipse")
-RELAY_SECONDARY_KEYS = ("macro", "rider", "portal", "floor", "eclipse")
+LOOKDEV_SHOTS = ("hero", "macro", "floor", "aperture_glide", "rider", "twist_sweep")
+INTERCEPT_SECONDARY_KEYS = ("macro", "rider", "twist_sweep", "floor")
 
-# 7-cut Kino Director's Cut timeline (360 delivered frames, 15.0s @ 24fps).
+# 6 beat-locked eye-level/macro Kino cuts synced to 26.0..41.0s score (drop at f=183 / 7.62s).
 CINEMA_CUTS: tuple[tuple[int, int, str], ...] = (
-    (0, 52, "macro"),
-    (52, 104, "floor"),
-    (104, 168, "portal"),
-    (168, 224, "rider"),
-    (224, 272, "macro"),
-    (272, 316, "eclipse"),
-    (316, 360, "hero"),
+    (0, 54, "macro"),
+    (54, 106, "floor"),
+    (106, 183, "aperture_glide"),
+    (183, 254, "rider"),
+    (254, 304, "twist_sweep"),
+    (304, 360, "hero"),
 )
 
 ADAPTER_EXE = ROOT / "integrations" / "cybrvybe" / "film-grass.exe"
@@ -1103,29 +1101,16 @@ def _camera_for_channel(
         tgt = _mobius_world_pt(u_cam + 0.72, 62.0)
         return pos, tgt, 26.0, 2.8, max(0.9, math.dist(pos, tgt) * 0.82), 3350.0, 0.56
 
-    if channel == "portal":
-        # Fly-through plunging straight down the tilted axis through the glowing 1.37m aperture.
-        axis = (0.0, MOBIUS_CT, MOBIUS_ST)
-        if lookdev:
-            d = 2.35
-        elif t_sec <= 7.20:
-            dive_u = smooth01((t_sec - 3.60) / 3.60)
-            d = 4.50 - 5.85 * dive_u
-        else:
-            ret_u = smooth01((t_sec - 7.20) / 7.80)
-            d = -1.35 + 5.25 * ret_u
-        lat = 0.0 if lookdev else 0.18 * math.sin(u * math.pi)
-        pos = (
-            center[0] + lat + dx * 0.35,
-            center[1] + d * axis[1] + dy * 0.35,
-            center[2] + d * axis[2] + dz * 0.35,
-        )
-        tgt = (
-            center[0] + lat * 0.6,
-            center[1] + (d - 3.20) * axis[1],
-            center[2] + (d - 3.20) * axis[2],
-        )
-        return pos, tgt, 22.0, 2.8, max(1.6, min(4.2, abs(d) + 1.8)), 3350.0, 0.56
+    if channel == "aperture_glide":
+        # Horizontal eye-level dolly looking across the hollow glowing Mobius loop (never top-down).
+        s_loc = 0.55 if lookdev else smooth01((t_sec - 4.20) / 3.60)
+        ang = -0.34 + 0.18 * s_loc
+        rad = 4.65 - 1.55 * s_loc
+        pos_y = 2.02 + 0.34 * s_loc
+        pos = (ORIGIN_X + rad * math.sin(ang) + dx * 0.4, pos_y + dy * 0.4, rad * math.cos(ang) + dz * 0.4)
+        tgt = (ORIGIN_X + 0.12, 2.42, -1.60)
+        f_dist = math.dist(pos, (ORIGIN_X, 2.38, 0.2))
+        return pos, tgt, 34.0, 2.4, f_dist, 3350.0, 0.54
 
     if channel == "floor":
         # Ultra-low wet honed-basalt floor skim catching the plinth & hovering glowing reflection.
@@ -1135,12 +1120,16 @@ def _camera_for_channel(
         tgt = (ORIGIN_X, 1.72, 0.0)
         return pos, tgt, 22.0, 2.8, math.dist(pos, tgt) * 0.94, 3400.0, 0.60
 
-    # eclipse: high axial zenith framing the entire glowing infinity ring
-    ang = -0.55 + 0.95 * s
-    rad = 1.35 - 0.55 * s
-    pos = (ORIGIN_X + rad * math.cos(ang) + dx, 7.55 + 0.65 * s + dy, rad * math.sin(ang) + dz)
-    tgt = (ORIGIN_X, 2.42, 0.0)
-    return pos, tgt, 24.0, 3.5, math.dist(pos, tgt) * 0.96, 3300.0, 0.58
+    # twist_sweep: eye-level horizontal sweep around the 90-degree vertical titanium/copper twist neck.
+    tgt = _mobius_world_pt(math.pi * 0.96, 0.0)
+    a_sw = 0.0 if lookdev else (-0.42 + 0.84 * s)
+    d_sw = 2.55 - 0.35 * s
+    pos = (
+        tgt[0] - d_sw * math.cos(a_sw) + dx * 0.4,
+        tgt[1] + 0.08 + 0.26 * s + dy * 0.4,
+        tgt[2] + d_sw * math.sin(a_sw) + dz * 0.4,
+    )
+    return pos, tgt, 42.0, 2.4, math.dist(pos, tgt), 3400.0, 0.54
 
 
 def _format_track_line(label: str, cam, frame_idx: int, sim_t: float) -> str:
@@ -1265,17 +1254,17 @@ def _build_hero_track(sim_t_curve: np.ndarray) -> list[str]:
     return lines
 
 
-def _build_relay_secondary_track(key: str, sim_t_curve: np.ndarray) -> tuple[list[str], dict[int, int]]:
+def _build_intercept_secondary_track(key: str, sim_t_curve: np.ndarray) -> tuple[list[str], dict[int, int]]:
     lines: list[str] = []
     frame_to_slot: dict[int, int] = {}
     slot = 0
-    c0 = _camera_for_channel(key, RELAY_ACTIVE_F0 / max(1, TOTAL_FRAMES - 1), RELAY_ACTIVE_F0 / FPS, float(sim_t_curve[RELAY_ACTIVE_F0]))
+    c0 = _camera_for_channel(key, INTERCEPT_ACTIVE_F0 / max(1, TOTAL_FRAMES - 1), INTERCEPT_ACTIVE_F0 / FPS, float(sim_t_curve[INTERCEPT_ACTIVE_F0]))
     for _ in range(PREROLL_FRAMES):
-        lines.append(_format_track_line(f"PREROLL_relay_{key}", c0, RELAY_ACTIVE_F0, float(sim_t_curve[RELAY_ACTIVE_F0])))
+        lines.append(_format_track_line(f"PREROLL_intercept_{key}", c0, INTERCEPT_ACTIVE_F0, float(sim_t_curve[INTERCEPT_ACTIVE_F0])))
         slot += 1
-    for fi in range(RELAY_ACTIVE_F0, RELAY_ACTIVE_F1 + 1):
+    for fi in range(INTERCEPT_ACTIVE_F0, INTERCEPT_ACTIVE_F1 + 1):
         cam = _camera_for_channel(key, fi / max(1, TOTAL_FRAMES - 1), fi / FPS, float(sim_t_curve[fi]))
-        lines.append(_format_track_line(f"relay_{key}", cam, fi, float(sim_t_curve[fi])))
+        lines.append(_format_track_line(f"intercept_{key}", cam, fi, float(sim_t_curve[fi])))
         frame_to_slot[fi] = slot
         slot += 1
     return lines, frame_to_slot
@@ -1299,6 +1288,8 @@ def main() -> int:
     ap.add_argument("--bounces", type=int, default=4)
     ap.add_argument("--hdri", type=Path, default=DEFAULT_HDRI)
     ap.add_argument("--audio-stems", type=Path, default=None)
+    ap.add_argument("--score-wav", type=Path, default=None)
+    ap.add_argument("--score-offset", type=float, default=26.0)
     ap.add_argument("--rebuild", action="store_true")
     ap.add_argument("--rebuild-ode", action="store_true")
     ap.add_argument("--bake-only", action="store_true")
@@ -1323,8 +1314,8 @@ def main() -> int:
         hdri_path = args.hdri
 
     if args.mode == "lookdev":
-        track_p = CACHE_DIR / "track_lookdev_v3.txt"
-        rgba_p = CACHE_DIR / "frames_lookdev_v3.rgba"
+        track_p = CACHE_DIR / "track_lookdev_v4.txt"
+        rgba_p = CACHE_DIR / "frames_lookdev_v4.rgba"
         lines, keep_mask, labels = [], [], []
         for s_name in LOOKDEV_SHOTS:
             cam = _camera_for_channel(s_name, 0.45, 2.25, 2.25, lookdev=True)
@@ -1341,7 +1332,7 @@ def main() -> int:
         avg_ms = float(np.mean(ms)) if ms else 0.0
         p95_ms = float(np.percentile(ms, 95)) if ms else 0.0
         print(
-            f"    Lookdev V3 complete: {len(lines)} frames @ {width}x{height} scale={args.scale:.2f} b={args.bounces} "
+            f"    Lookdev V4 complete: {len(lines)} frames @ {width}x{height} scale={args.scale:.2f} b={args.bounces} "
             f"(avg {avg_ms:.2f} ms / {1000.0 / max(1e-3, avg_ms):.2f} fps GPU, p95 {p95_ms:.2f} ms, wall {time.perf_counter() - t0:.1f}s)",
             flush=True,
         )
@@ -1356,10 +1347,10 @@ def main() -> int:
             cv2.imwrite(str(sub_dir / f"{lbl}.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 94])
             tiles.append((lbl, bgr))
         make_contact_sheet(tiles, sub_dir / "lookdev_sheet.jpg", cols=3)
-        print(f"Saved V3 lookdev stills + sheet to {sub_dir}", flush=True)
+        print(f"Saved V4 lookdev stills + sheet to {sub_dir}", flush=True)
         return 0
 
-    # Master V3 multi-pass render: 7-cut Cinema (1080p) + Hero (1080p) + 5 Relay secondary feeds (960x540)
+    # Master V4 multi-pass render: 6-cut eye-level/macro Cinema (1080p) + Hero (1080p) + 4 Intercept feeds (960x540)
     tel_npz = np.load(tel_path)
     sim_t_curve = tel_npz["sim_t"].astype(np.float64)
     u_a1_arr = tel_npz["u_a1"].astype(np.float64)
@@ -1367,25 +1358,25 @@ def main() -> int:
     collisions = tel_npz["collision_times"].astype(np.float64)
     speed_mult = np.gradient(sim_t_curve) * float(FPS)
 
-    cinema_track = CACHE_DIR / "track_cinema_v3.txt"
-    cinema_rgba = CACHE_DIR / "frames_cinema_v3.rgba"
+    cinema_track = CACHE_DIR / "track_cinema_v4.txt"
+    cinema_rgba = CACHE_DIR / "frames_cinema_v4.rgba"
     cinema_lines, cinema_slot_map = _build_cinema_track(sim_t_curve)
     cinema_track.write_text("\n".join(cinema_lines) + "\n", encoding="utf-8")
     expected_cinema_bytes = len(cinema_lines) * width * height * 4
 
-    hero_track = CACHE_DIR / "track_hero_v3.txt"
-    hero_rgba = CACHE_DIR / "frames_hero_v3.rgba"
+    hero_track = CACHE_DIR / "track_hero_v4.txt"
+    hero_rgba = CACHE_DIR / "frames_hero_v4.rgba"
     hero_lines = _build_hero_track(sim_t_curve)
     hero_track.write_text("\n".join(hero_lines) + "\n", encoding="utf-8")
     expected_hero_bytes = len(hero_lines) * width * height * 4
 
-    relay_specs: dict[str, tuple[Path, Path, int, dict[int, int]]] = {}
-    for key in RELAY_SECONDARY_KEYS:
-        tp = CACHE_DIR / f"track_relay_{key}_v3.txt"
-        rp = CACHE_DIR / f"frames_relay_{key}_v3.rgba"
-        r_lines, slot_map = _build_relay_secondary_track(key, sim_t_curve)
-        tp.write_text("\n".join(r_lines) + "\n", encoding="utf-8")
-        relay_specs[key] = (tp, rp, len(r_lines), slot_map)
+    intercept_specs: dict[str, tuple[Path, Path, int, dict[int, int]]] = {}
+    for key in INTERCEPT_SECONDARY_KEYS:
+        tp = CACHE_DIR / f"track_intercept_{key}_v4.txt"
+        rp = CACHE_DIR / f"frames_intercept_{key}_v4.rgba"
+        i_lines, slot_map = _build_intercept_secondary_track(key, sim_t_curve)
+        tp.write_text("\n".join(i_lines) + "\n", encoding="utf-8")
+        intercept_specs[key] = (tp, rp, len(i_lines), slot_map)
 
     if not args.encode_only:
         t_all = time.perf_counter()
@@ -1415,15 +1406,15 @@ def main() -> int:
                     flush=True,
                 )
 
-        for key in RELAY_SECONDARY_KEYS:
-            tp, rp, n_slots, _smap = relay_specs[key]
-            expected_b = n_slots * RELAY_W * RELAY_H * 4
+        for key in INTERCEPT_SECONDARY_KEYS:
+            tp, rp, n_slots, _smap = intercept_specs[key]
+            expected_b = n_slots * INTERCEPT_W * INTERCEPT_H * 4
             if not args.rebuild and rp.is_file() and rp.stat().st_size == expected_b:
                 print(f"[cache] Reusing {rp.name} ({n_slots} slots, {expected_b / (1024 * 1024):.1f} MiB)", flush=True)
                 continue
-            ms_r = run_renderer(tp, rp, bin_path, nodes_path, hdri_path, tex_dir, RELAY_W, RELAY_H, args.upscaler, args.scale, args.bounces)
+            ms_r = run_renderer(tp, rp, bin_path, nodes_path, hdri_path, tex_dir, INTERCEPT_W, INTERCEPT_H, args.upscaler, args.scale, args.bounces)
             if rp.stat().st_size != expected_b:
-                raise RuntimeError(f"Relay {key} RGBA size mismatch: {rp.stat().st_size} != {expected_b}")
+                raise RuntimeError(f"Intercept {key} RGBA size mismatch: {rp.stat().st_size} != {expected_b}")
             if ms_r:
                 print(
                     f"    Pass C ({key} 960x540): {n_slots} slots, avg {np.mean(ms_r):.2f} ms "
@@ -1431,20 +1422,20 @@ def main() -> int:
                     flush=True,
                 )
 
-        print(f"    All V3 GPU render passes completed in {time.perf_counter() - t_all:.1f}s", flush=True)
+        print(f"    All V4 GPU render passes completed in {time.perf_counter() - t_all:.1f}s", flush=True)
         if args.render_only:
             return 0
     else:
         for label, p, exp in (("cinema", cinema_rgba, expected_cinema_bytes), ("hero", hero_rgba, expected_hero_bytes)):
             if not p.is_file() or p.stat().st_size != exp:
                 raise RuntimeError(f"Missing or wrong-sized {label} RGBA buffer: {p}")
-        for key, (_tp, rp, n_slots, _smap) in relay_specs.items():
-            exp = n_slots * RELAY_W * RELAY_H * 4
+        for key, (_tp, rp, n_slots, _smap) in intercept_specs.items():
+            exp = n_slots * INTERCEPT_W * INTERCEPT_H * 4
             if not rp.is_file() or rp.stat().st_size != exp:
-                raise RuntimeError(f"Missing or wrong-sized relay {key} RGBA buffer: {rp}")
-        print("[encode-only] Reusing all verified V3 GPU RGBA buffers.", flush=True)
+                raise RuntimeError(f"Missing or wrong-sized intercept {key} RGBA buffer: {rp}")
+        print("[encode-only] Reusing all verified V4 GPU RGBA buffers.", flush=True)
 
-    # Synthesize telemetry-locked stereo audio (Codex ferro stems if supplied, else standalone tactile engine).
+    # Project live wave-crest coordinates for reticle & telemetry-locked musical scoring
     amber_pan_c = np.zeros(TOTAL_FRAMES, dtype=np.float64)
     cyan_pan_c = np.zeros(TOTAL_FRAMES, dtype=np.float64)
     amber_dist_c = np.zeros(TOTAL_FRAMES, dtype=np.float64)
@@ -1453,6 +1444,8 @@ def main() -> int:
     cyan_pan_h = np.zeros(TOTAL_FRAMES, dtype=np.float64)
     amber_dist_h = np.zeros(TOTAL_FRAMES, dtype=np.float64)
     cyan_dist_h = np.zeros(TOTAL_FRAMES, dtype=np.float64)
+    amber_px_h = np.zeros(TOTAL_FRAMES, dtype=np.float64)
+    amber_py_h = np.zeros(TOTAL_FRAMES, dtype=np.float64)
 
     for fi in range(TOTAL_FRAMES):
         u_f = fi / max(1, TOTAL_FRAMES - 1)
@@ -1468,14 +1461,15 @@ def main() -> int:
         cyan_pan_c[fi], cyan_dist_c[fi] = xc_c, max(1.5, dc_c)
 
         cam_h = _camera_for_channel("hero", u_f, t_f, ts)
-        _, _, da_h, xa_h = project_world_to_screen(pa, cam_h[0], cam_h[1], cam_h[2], width, height)
+        px_a, py_a, da_h, xa_h = project_world_to_screen(pa, cam_h[0], cam_h[1], cam_h[2], width, height)
         _, _, dc_h, xc_h = project_world_to_screen(pc, cam_h[0], cam_h[1], cam_h[2], width, height)
         amber_pan_h[fi], amber_dist_h[fi] = xa_h, max(1.5, da_h)
         cyan_pan_h[fi], cyan_dist_h[fi] = xc_h, max(1.5, dc_h)
+        amber_px_h[fi], amber_py_h[fi] = px_a, py_a
 
     cut_times = [f0 / float(FPS) for f0, _f1, _k in CINEMA_CUTS[1:]]
-    cinema_whoosh = [(5.4, -0.55, 0.55), (8.1, 0.65, -0.65), (11.5, -0.35, 0.35)]
-    relay_whoosh = [(2.2, 0.0, 0.72), (5.4, -0.5, 0.5), (13.2, -0.6, 0.0)]
+    burn_cues = intercept_burn_cues(DURATION_S)
+    burn_times = [tc for tc, _p in burn_cues]
 
     tel_cinema = {
         "bend_energy": tel_npz["bend_energy"],
@@ -1486,7 +1480,7 @@ def main() -> int:
         "cyan_dist": cyan_dist_c,
         "collision_times": collisions,
     }
-    tel_relay = {
+    tel_intercept = {
         "bend_energy": tel_npz["bend_energy"],
         "tip_speed": tel_npz["tip_speed"],
         "amber_pan": amber_pan_h,
@@ -1496,32 +1490,34 @@ def main() -> int:
         "collision_times": collisions,
     }
 
-    cinema_wav = CACHE_DIR / "mobius_v3_cinema.wav"
-    relay_wav = CACHE_DIR / "mobius_v3_relay.wav"
+    cinema_wav = CACHE_DIR / "mobius_v4_cinema.wav"
+    intercept_wav = CACHE_DIR / "mobius_v4_intercept.wav"
     c_stats = synthesize_mobius_soundtrack(
         tel_cinema, DURATION_S, cinema_wav,
-        cut_times=cut_times, whoosh_cues=cinema_whoosh, stems_dir=args.audio_stems,
+        cut_times=cut_times, stems_dir=args.audio_stems,
+        score_wav=args.score_wav, score_offset_s=args.score_offset, drop_time_s=7.62,
     )
-    r_stats = synthesize_mobius_soundtrack(
-        tel_relay, DURATION_S, relay_wav,
-        pane_cues=relay_cue_events(DURATION_S), whoosh_cues=relay_whoosh, stems_dir=args.audio_stems,
+    i_stats = synthesize_mobius_soundtrack(
+        tel_intercept, DURATION_S, intercept_wav,
+        pane_cues=burn_cues, cut_times=cut_times, stems_dir=args.audio_stems,
+        score_wav=args.score_wav, score_offset_s=args.score_offset, drop_time_s=7.62,
     )
-    print(f"    Audio Cinema: {c_stats}", flush=True)
-    print(f"    Audio Relay : {r_stats}", flush=True)
+    print(f"    Audio Cinema   : {c_stats}", flush=True)
+    print(f"    Audio Intercept: {i_stats}", flush=True)
 
-    # Stream Cinema 7-cut & Breath-Relay 9-aperture MP4s with optical halation
+    # Stream Cinema 6-cut & Breath-Intercept MP4s with optical halation
     cinema_mm = np.memmap(cinema_rgba, dtype=np.uint8, mode="r", shape=(len(cinema_lines), height, width, 4))
     hero_mm = np.memmap(hero_rgba, dtype=np.uint8, mode="r", shape=(len(hero_lines), height, width, 4))
-    relay_mms: dict[str, tuple[dict[int, int], np.memmap]] = {
-        key: (smap, np.memmap(rp, dtype=np.uint8, mode="r", shape=(n_slots, RELAY_H, RELAY_W, 4)))
-        for key, (_tp, rp, n_slots, smap) in relay_specs.items()
+    intercept_mms: dict[str, tuple[dict[int, int], np.memmap]] = {
+        key: (smap, np.memmap(rp, dtype=np.uint8, mode="r", shape=(n_slots, INTERCEPT_H, INTERCEPT_W, 4)))
+        for key, (_tp, rp, n_slots, smap) in intercept_specs.items()
     }
 
-    cinema_mp4 = OUT_DIR / "cybr_grass_mobius_v3_cinema.mp4"
-    relay_mp4 = OUT_DIR / "cybr_grass_mobius_v3_relay.mp4"
-    sample_idx = (14, 42, 74, 114, 140, 162, 186, 214, 246, 290, 326, 348)
+    cinema_mp4 = OUT_DIR / "cybr_grass_mobius_v4_cinema.mp4"
+    intercept_mp4 = OUT_DIR / "cybr_grass_mobius_v4_intercept.mp4"
+    sample_idx = (16, 42, 76, 128, 158, 183, 218, 246, 272, 294, 322, 348)
     cinema_tiles: list[tuple[str, np.ndarray]] = []
-    relay_tiles: list[tuple[str, np.ndarray]] = []
+    intercept_tiles: list[tuple[str, np.ndarray]] = []
 
     def cinema_gen():
         for fi in range(TOTAL_FRAMES):
@@ -1536,43 +1532,74 @@ def main() -> int:
                 cinema_tiles.append((f"f={fi:03d} | {shot} | {fi / FPS:.2f}s | {speed_mult[fi]:.2f}x", bgr.copy()))
             yield bgr
 
-    def relay_gen():
+    from cybr_grass.motion_design import _INTERCEPT_FRAGMENTS
+
+    def intercept_gen():
         for fi in range(TOTAL_FRAMES):
+            t_cur = fi / float(FPS)
             hero_rgb = np.array(hero_mm[PREROLL_FRAMES + fi, :, :, :3], copy=True)
             feeds: dict[str, np.ndarray] = {
                 "hero": apply_cinema_halation(cv2.cvtColor(hero_rgb, cv2.COLOR_RGB2BGR)),
             }
-            if RELAY_ACTIVE_F0 <= fi <= RELAY_ACTIVE_F1:
-                for key, (smap, mm) in relay_mms.items():
+            if INTERCEPT_ACTIVE_F0 <= fi <= INTERCEPT_ACTIVE_F1:
+                active_keys = {fk for fk, (ta, tb), *_rest in _INTERCEPT_FRAGMENTS if ta < t_cur < tb}
+                for key in active_keys:
+                    if key not in intercept_mms:
+                        continue
+                    smap, mm = intercept_mms[key]
                     if fi in smap:
                         in_rgb = np.array(mm[smap[fi], :, :, :3], copy=True)
                         feeds[key] = apply_cinema_halation(
                             cv2.cvtColor(in_rgb, cv2.COLOR_RGB2BGR), strength=0.18, streak_strength=0.05
                         )
-            comp = compose_relay_frame(
+            crest = (float(amber_px_h[fi]), float(amber_py_h[fi])) if amber_dist_h[fi] > 0.5 else None
+            comp = compose_intercept_frame(
                 feeds, fi, TOTAL_FRAMES, FPS,
-                collision_times=collisions, width=width, height=height,
+                amber_xy=crest, burn_times=burn_times, width=width, height=height,
             )
             if fi in sample_idx:
-                relay_tiles.append((f"f={fi:03d} | relay | {fi / FPS:.2f}s | {speed_mult[fi]:.2f}x", comp.copy()))
+                intercept_tiles.append((f"f={fi:03d} | intercept | {fi / FPS:.2f}s | {speed_mult[fi]:.2f}x", comp.copy()))
             yield comp
 
-    print("[encode] Encoding cybr_grass_mobius_v3_cinema.mp4...", flush=True)
-    encode_muxed_video(cinema_gen(), cinema_wav, cinema_mp4, width, height, FPS, crf=15)
-    print("[encode] Encoding cybr_grass_mobius_v3_relay.mp4...", flush=True)
-    encode_muxed_video(relay_gen(), relay_wav, relay_mp4, width, height, FPS, crf=15)
+    def _valid_mp4_duration(path: Path, expected_s: float = DURATION_S) -> bool:
+        if not path.is_file() or path.stat().st_size < 1_000_000:
+            return False
+        res = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+        )
+        try:
+            return res.returncode == 0 and abs(float(res.stdout.strip()) - expected_s) < 0.25
+        except ValueError:
+            return False
 
-    cinema_sheet = OUT_DIR / "cybr_grass_mobius_v3_cinema_sheet.jpg"
-    relay_sheet = OUT_DIR / "cybr_grass_mobius_v3_relay_sheet.jpg"
+    if args.encode_only and _valid_mp4_duration(cinema_mp4):
+        print(f"[encode-only] Reusing verified {cinema_mp4.name} and sampling contact-sheet tiles.", flush=True)
+        cap = cv2.VideoCapture(str(cinema_mp4))
+        for fi in sample_idx:
+            cap.set(cv2.CAP_PROP_POS_FRAMES, fi)
+            ok_f, bgr_f = cap.read()
+            if ok_f:
+                shot = _cinema_shot_for_frame(fi)
+                cinema_tiles.append((f"f={fi:03d} | {shot} | {fi / FPS:.2f}s | {speed_mult[fi]:.2f}x", bgr_f))
+        cap.release()
+    else:
+        print("[encode] Encoding cybr_grass_mobius_v4_cinema.mp4...", flush=True)
+        encode_muxed_video(cinema_gen(), cinema_wav, cinema_mp4, width, height, FPS, crf=15)
+    print("[encode] Encoding cybr_grass_mobius_v4_intercept.mp4...", flush=True)
+    encode_muxed_video(intercept_gen(), intercept_wav, intercept_mp4, width, height, FPS, crf=15)
+
+    cinema_sheet = OUT_DIR / "cybr_grass_mobius_v4_cinema_sheet.jpg"
+    intercept_sheet = OUT_DIR / "cybr_grass_mobius_v4_intercept_sheet.jpg"
     make_contact_sheet(cinema_tiles, cinema_sheet, cols=4)
-    make_contact_sheet(relay_tiles, relay_sheet, cols=4)
+    make_contact_sheet(intercept_tiles, intercept_sheet, cols=4)
 
-    print(f"    Cinema MP4: {cinema_mp4.stat().st_size / (1024 * 1024):.1f} MiB | {_audit_loudness(cinema_mp4)}", flush=True)
-    print(f"    Relay  MP4: {relay_mp4.stat().st_size / (1024 * 1024):.1f} MiB | {_audit_loudness(relay_mp4)}", flush=True)
-    print(f"    Saved contact sheets: {cinema_sheet.name}, {relay_sheet.name}", flush=True)
+    print(f"    Cinema    MP4: {cinema_mp4.stat().st_size / (1024 * 1024):.1f} MiB | {_audit_loudness(cinema_mp4)}", flush=True)
+    print(f"    Intercept MP4: {intercept_mp4.stat().st_size / (1024 * 1024):.1f} MiB | {_audit_loudness(intercept_mp4)}", flush=True)
+    print(f"    Saved contact sheets: {cinema_sheet.name}, {intercept_sheet.name}", flush=True)
     if args.cleanup_rgba:
-        del cinema_mm, hero_mm, relay_mms
-        for p_rm in (cinema_rgba, hero_rgba, *(rp for _tp, rp, _ns, _sm in relay_specs.values()), CACHE_DIR / "frames_lookdev_v3.rgba"):
+        del cinema_mm, hero_mm, intercept_mms
+        for p_rm in (cinema_rgba, hero_rgba, *(rp for _tp, rp, _ns, _sm in intercept_specs.values()), CACHE_DIR / "frames_lookdev_v4.rgba"):
             if p_rm.is_file():
                 p_rm.unlink()
                 print(f"    [cleanup] Removed {p_rm.name}", flush=True)

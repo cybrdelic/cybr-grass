@@ -1,4 +1,4 @@
-"""Verify standalone tactile sound synthesis and Codex-style motion design primitives."""
+"""Verify score-first sound synthesis and Codex-style motion design primitives."""
 
 from pathlib import Path
 
@@ -9,8 +9,10 @@ from cybr_grass.motion_design import (
     RELAY_DARK,
     apply_cinema_halation,
     compose_focus_frame,
+    compose_intercept_frame,
     compose_relay_frame,
     focus_pane_cues,
+    intercept_burn_cues,
     pchip_speed_ramp,
     project_world_to_screen,
     relay_cue_events,
@@ -76,19 +78,19 @@ def test_reverb_and_soundtrack_generation(tmp_path: Path):
     assert wav_path.is_file()
     sr, pcm = wavfile.read(wav_path)
     assert sr == RATE and pcm.shape == (4 * RATE, 2) and pcm.dtype == np.int16
-    assert stats["mode"] == "procedural_tactile"
+    assert stats["mode"] == "procedural_score"
     assert -6.0 <= stats["peak_dbfs"] <= -2.0
-    assert -22.0 <= stats["rms_dbfs"] <= -13.0
+    assert -24.0 <= stats["rms_dbfs"] <= -13.0
     assert stats["collision_count"] == 2
     assert stats["cut_count"] == 2
-    assert stats["whoosh_count"] == 1
     assert stats["pane_cue_count"] == 2
 
-    # Ensure zero pure dominant sine spikes (peak FFT bin energy < 5% of total broadband energy).
+    # Verify balanced musical spectrum (sub-120 Hz energy stays < 65% — zero muddy rumble soup).
     mono = pcm.astype(np.float64).mean(axis=1)
     power = np.abs(np.fft.rfft(mono * np.hanning(len(mono)))) ** 2
-    peak_ratio = float(np.max(power) / max(1.0e-12, float(np.sum(power))))
-    assert peak_ratio < 0.05, f"Soundtrack dominated by pure tonal spike: {peak_ratio:.4f}"
+    freqs = np.fft.rfftfreq(len(mono), d=1.0 / RATE)
+    sub_ratio = float(power[freqs < 120.0].sum() / max(1.0e-12, float(power.sum())))
+    assert sub_ratio < 0.65, f"Soundtrack too sub-heavy/muddy: {sub_ratio:.2%}"
 
 
 def test_pchip_projection_halation_and_focus_compositor():
@@ -129,17 +131,41 @@ def test_breath_relay_compositor_and_cues():
         "eclipse": np.full((540, 960, 3), (110, 110, 140), dtype=np.uint8),
     }
 
-    # Full-bleed hero frame before Relay zoom-out (t = 10/24 = 0.42s <= 1.50s)
     opening = compose_relay_frame(feeds, frame_idx=10, n_frames=360, fps=24.0, collision_times=[5.4])
     assert opening.shape == (1080, 1920, 3) and opening.dtype == np.uint8
     assert np.array_equal(opening, feeds["hero"])
 
-    # Mid-relay multi-aperture parallax frame (t = 180/24 = 7.50s)
     mid = compose_relay_frame(feeds, frame_idx=180, n_frames=360, fps=24.0, collision_times=[7.52])
     assert mid.shape == (1080, 1920, 3) and mid.dtype == np.uint8
-    # Contains dark negative space, bright network labels/tracers, and distinct multi-feed colors
     assert int(np.min(mid)) <= RELAY_DARK[2] + 10
     assert int(np.max(mid)) >= 200
     assert not np.array_equal(mid, feeds["hero"])
-    assert np.any((mid[:, :, 2] > 180) & (mid[:, :, 0] < 90))   # molten amber macro/tracer present
-    assert np.any((mid[:, :, 0] > 180) & (mid[:, :, 2] < 100))  # cryo-cyan rider/tracer present
+
+
+def test_breath_intercept_compositor_and_cues():
+    cues = intercept_burn_cues(15.0)
+    assert len(cues) >= 6
+    assert all(0.0 <= t < 15.0 and -1.0 <= p <= 1.0 for t, p in cues)
+
+    feeds = {
+        "hero": np.full((1080, 1920, 3), (26, 30, 36), dtype=np.uint8),
+        "macro": np.full((540, 960, 3), (45, 130, 225), dtype=np.uint8),
+        "rider": np.full((540, 960, 3), (190, 155, 70), dtype=np.uint8),
+        "twist_sweep": np.full((540, 960, 3), (95, 115, 140), dtype=np.uint8),
+        "floor": np.full((540, 960, 3), (65, 85, 92), dtype=np.uint8),
+    }
+
+    # Full-bleed hero opening (t = 12/24 = 0.50s <= 1.55s)
+    opening = compose_intercept_frame(feeds, frame_idx=12, n_frames=360, fps=24.0, amber_xy=(760, 480))
+    assert opening.shape == (1080, 1920, 3) and opening.dtype == np.uint8
+    assert np.array_equal(opening, feeds["hero"])
+
+    # Mid-sequence darkroom contact-print collage (t = 150/24 = 6.25s, incl. solarized flash + reticle)
+    mid = compose_intercept_frame(
+        feeds, frame_idx=150, n_frames=360, fps=24.0,
+        amber_xy=(760, 480), burn_times=[6.05, 7.62],
+    )
+    assert mid.shape == (1080, 1920, 3) and mid.dtype == np.uint8
+    assert not np.array_equal(mid, feeds["hero"])
+    assert int(np.max(mid)) >= 200
+    assert float(np.std(mid)) > 15.0

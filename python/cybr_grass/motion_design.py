@@ -692,6 +692,359 @@ def compose_relay_frame(
     return img
 
 
+# ==============================================================================
+# Codex Breath-Intercept Darkroom Optical Contact-Print Collage (optic.cu / collage.py)
+# ==============================================================================
+
+# (feed_key, (t0, t1), (cx, cy, w, h) in 1920x1080, angle_deg, process, mechanical, rough, slide_px, seed)
+_INTERCEPT_FRAGMENTS: tuple[
+    tuple[str, tuple[float, float], tuple[float, float, float, float], float, int, bool, float, float, int],
+    ...,
+] = (
+    # Beat 1 (1.55..4.40s): Acquisition — macro contact print + narrow silver-cyan emulsion strip
+    ("macro",       (1.90, 4.45), (1380, 455, 650, 340), -5.0, 0, False, 0.92,  210.0,  7),
+    ("macro",       (2.25, 4.25), (1440, 668, 520, 74),  -3.5, 1, True,  0.48, -240.0, 14),
+    # Beat 2 (4.40..7.62s): Tension build — rider & macro strips + brief solarized negative flash
+    ("rider",       (4.42, 7.60), (620, 645, 760, 370),   6.5, 0, False, 1.05, -220.0, 23),
+    ("macro",       (5.15, 7.55), (1340, 365, 590, 270), -6.0, 1, True,  0.52,  185.0, 28),
+    ("rider",       (6.05, 6.72), (1040, 560, 820, 160), -2.0, 2, True,  0.42,  290.0, 31),
+    # Beat 3 (7.62..11.80s): Drop & climax — twist_sweep + floor + rider + hot amber exposure burn
+    ("twist_sweep", (7.62, 11.75),(1275, 470, 740, 410), -4.5, 0, False, 0.95,  220.0, 41),
+    ("floor",       (8.15, 11.40),(510, 720, 640, 290),   5.0, 1, True,  0.55, -200.0, 47),
+    ("rider",       (8.85, 11.20),(980, 250, 540, 145),  -2.5, 4, False, 0.85,  195.0, 53),
+    # Beat 4 (11.80..13.55s): Retreat back into full-bleed hero
+    ("twist_sweep", (11.45, 13.45),(1360, 595, 560, 210), 3.0, 0, True,  0.45,  240.0, 64),
+)
+
+_INTERCEPT_SWEEPS: dict[int, tuple[float, float]] = {
+    7:  (2.15, 4.10),
+    23: (4.65, 6.95),
+    28: (5.35, 7.45),
+    41: (7.75, 10.60),
+    64: (11.55, 13.20),
+}
+
+
+def intercept_burn_cues(duration_s: float = 15.0) -> list[tuple[float, float]]:
+    """Return sorted ``(time_s, stereo_pan)`` darkroom exposure-burn shutter cues."""
+    base = [
+        (1.90,  0.52),
+        (2.25,  0.60),
+        (4.42, -0.45),
+        (5.15,  0.42),
+        (6.05,  0.08),
+        (7.62,  0.00),
+        (8.15, -0.58),
+        (8.85,  0.05),
+        (11.45, 0.50),
+    ]
+    return [(t, p) for t, p in base if 0.0 <= t < duration_s]
+
+
+def _hash_stripe_1d(coords: np.ndarray, seed: float, freq: float) -> np.ndarray:
+    idx = np.floor(coords / max(1.0, freq)).astype(np.int64) + int(round(seed * 131.0))
+    h = (idx * np.int64(747796405) + np.int64(2891336453)) & np.int64(0xFFFFFFFF)
+    h = (((h >> ((h >> 28) + 4)) ^ h) * np.int64(277803737)) & np.int64(0xFFFFFFFF)
+    h = (h ^ (h >> 22)) & np.int64(0xFFFF)
+    return (h.astype(np.float32) * (1.0 / 65535.0)) - 0.5
+
+
+def _develop_darkroom(bgr_u8: np.ndarray, process: int) -> np.ndarray:
+    """Apply darkroom contact-print processes matching optic.cu (BGR float32 -> uint8)."""
+    f = bgr_u8.astype(np.float32) * (1.0 / 255.0)
+    lum = 0.075 * f[:, :, 0] + 0.68 * f[:, :, 1] + 0.245 * f[:, :, 2]
+    if process == 0:
+        # Rich archival cinema color print: deep petrol shadows + warm highlights
+        h_s = np.clip(lum * 1.32 - 0.13, 0.0, 1.0)
+        sh = np.array([0.032, 0.029, 0.009], dtype=np.float32)
+        mid = np.array([0.415, 0.464, 0.370], dtype=np.float32)
+        hi = np.array([0.730, 1.027, 1.140], dtype=np.float32)
+        base = sh + (mid - sh) * np.clip(h_s * 1.52, 0.0, 1.0)[..., None]
+        w_hi = np.clip((lum - 0.36) / 0.59, 0.0, 1.0)
+        w_hi = (w_hi * w_hi * (3.0 - 2.0 * w_hi))[..., None]
+        base = base + (hi - base) * w_hi
+        out = (base + (f - lum[..., None]) * 0.58) * 1.02
+    elif process == 1:
+        # High-contrast darkroom silver-cyan emulsion
+        u = np.clip(1.73 * lum - 0.19, 0.0, 1.0)[..., None]
+        lo = np.array([10.0 / 255.0, 9.0 / 255.0, 3.0 / 255.0], dtype=np.float32)
+        hi = np.array([232.0 / 255.0, 252.0 / 255.0, 202.0 / 255.0], dtype=np.float32)
+        out = lo + (hi - lo) * u
+    elif process == 2:
+        # Solarized inverted film negative
+        u = np.clip((lum - 0.08) / 0.54, 0.0, 1.0)
+        u = (u * u * (3.0 - 2.0 * u))[..., None]
+        lo = np.array([185.0 / 255.0, 230.0 / 255.0, 241.0 / 255.0], dtype=np.float32)
+        hi = np.array([12.0 / 255.0, 13.0 / 255.0, 10.0 / 255.0], dtype=np.float32)
+        out = lo + (hi - lo) * u
+    else:
+        # Process 4: hot molten-amber exposure burn
+        u = np.clip(lum * 2.15 - 0.24, 0.0, 1.0)[..., None]
+        out = np.array([26.0 / 255.0, 121.0 / 255.0, 255.0 / 255.0], dtype=np.float32) * u
+    return np.clip(np.rint(out * 255.0), 0, 255).astype(np.uint8)
+
+
+def _composite_intercept_fragment(
+    canvas: np.ndarray,
+    src_bgr: np.ndarray,
+    rect: tuple[float, float, float, float],
+    angle_deg: float,
+    process: int,
+    mechanical: bool,
+    rough: float,
+    enter_u: float,
+    depart_u: float,
+    slide_px: float,
+    seed: int,
+    t: float,
+    burn_pulse: float,
+) -> tuple[tuple[int, int], tuple[int, int]] | None:
+    oh, ow = canvas.shape[:2]
+    cx, cy, fw, fh = rect
+    cx += slide_px * (enter_u - 1.0 + depart_u)
+    alpha_env = min(1.0, enter_u * 3.8, (1.0 - depart_u) * 3.8)
+    if alpha_env < 0.02:
+        return None
+
+    # Local padded patch rotated onto canvas (fast & exact per-fragment darkroom mask).
+    pad = 84
+    pw = int(round(fw + 2 * pad))
+    ph = int(round(fh + 2 * pad))
+    if pw < 16 or ph < 16:
+        return None
+    rad = math.radians(angle_deg)
+    cs, sn = math.cos(rad), math.sin(rad)
+    # Bounding box in output coordinates
+    corners = np.array([
+        (-0.5 * pw, -0.5 * ph),
+        ( 0.5 * pw, -0.5 * ph),
+        ( 0.5 * pw,  0.5 * ph),
+        (-0.5 * pw,  0.5 * ph),
+    ], dtype=np.float32)
+    rot_x = corners[:, 0] * cs - corners[:, 1] * sn + cx
+    rot_y = corners[:, 0] * sn + corners[:, 1] * cs + cy
+    x0 = max(0, int(math.floor(float(rot_x.min()))))
+    x1 = min(ow, int(math.ceil(float(rot_x.max()))))
+    y0 = max(0, int(math.floor(float(rot_y.min()))))
+    y1 = min(oh, int(math.ceil(float(rot_y.max()))))
+    rw, rh = x1 - x0, y1 - y0
+    if rw < 4 or rh < 4:
+        return None
+
+    # Compute tear mask, distance field, shadow & border highlights at half-res (sharp 1080p fibers via warpAffine).
+    hrw = max(2, rw // 2)
+    hrh = max(2, rh // 2)
+    xs = np.linspace(float(x0), float(x1 - 1), hrw, dtype=np.float32)
+    ys = np.linspace(float(y0), float(y1 - 1), hrh, dtype=np.float32)
+    yy_g, xx_g = np.meshgrid(ys, xs, indexing="ij")
+    dx = xx_g - np.float32(cx)
+    dy = yy_g - np.float32(cy)
+    lx = cs * dx + sn * dy
+    ly = -sn * dx + cs * dy
+
+    # Torn / mechanically stepped strip edge displacement matching optic.cu
+    if mechanical:
+        torn = (
+            96.0 * _hash_stripe_1d(ly, seed + 0.1, 129.0)
+            + 34.0 * _hash_stripe_1d(ly, seed + 0.3, 32.0)
+            + 7.0 * _hash_stripe_1d(ly, seed + 0.7, 5.0)
+        )
+        tooth = 42.0 * _hash_stripe_1d(lx, seed + 0.2, 184.0) + 15.0 * _hash_stripe_1d(lx, seed + 0.5, 45.0)
+        tear_w = 0.025
+    else:
+        torn = (
+            88.0 * _hash_stripe_1d(ly, seed + 0.1, 49.0)
+            + 34.0 * _hash_stripe_1d(ly, seed + 0.4, 12.0)
+            + 18.0 * _hash_stripe_1d(ly, seed + 0.8, 3.0)
+        )
+        tooth = 24.0 * _hash_stripe_1d(lx, seed + 0.2, 35.0) + 7.0 * _hash_stripe_1d(lx, seed + 0.6, 9.0)
+        tear_w = 0.30
+
+    rng_l = np.random.default_rng(seed * 997 + 13)
+    coarse = rng_l.standard_normal((max(2, hrh // 6), max(2, hrw // 6))).astype(np.float32)
+    broad = cv2.resize(cv2.GaussianBlur(coarse, (0, 0), 1.4), (hrw, hrh), interpolation=cv2.INTER_LINEAR)
+
+    u_m = lx + rough * (torn + broad * (18.0 if mechanical else 44.0))
+    v_m = ly + rough * (tooth + broad * (10.0 if mechanical else 24.0))
+    clip_x = 0.5 * fw - np.abs(u_m)
+    clip_y = 0.5 * fh - np.abs(v_m)
+    corner = 0.76 * fw + 0.41 * fh - np.abs(1.26 * u_m + 0.86 * v_m)
+    d = np.minimum(np.minimum(clip_x, clip_y), corner)
+
+    a_norm = (lx / max(1.0, fw)) + 0.5 + rough * (torn * 0.0014 + broad * 0.12)
+    gate = np.minimum(enter_u * 1.55 - 0.24 - a_norm, a_norm + 0.24 - depart_u * 1.55)
+    d = np.minimum(d, gate * fw)
+
+    # Soft offset contact shadow behind fragment (upsampled cleanly to full ROI)
+    sh_h = np.clip((d - 10.0 + 58.0) / 70.0, 0.0, 1.0)
+    sh_h = (sh_h * sh_h * (3.0 - 2.0 * sh_h)) * (0.56 * alpha_env)
+    sh_full = cv2.resize(sh_h, (rw, rh), interpolation=cv2.INTER_LINEAR)
+    roi = canvas[y0:y1, x0:x1].astype(np.float32)
+    roi *= (1.0 - sh_full[..., None])
+
+    if not np.any(d > -20.0):
+        canvas[y0:y1, x0:x1] = np.clip(np.rint(roi), 0, 255).astype(np.uint8)
+        return None
+
+    # Full-resolution warpAffine preserves razor-sharp fiber detail
+    dev_src = _develop_darkroom(_crop_cover(src_bgr, int(round(fw)), int(round(fh))), process)
+    dh, dw = dev_src.shape[:2]
+    tx_inv = cs * (x0 - cx) + sn * (y0 - cy) + 0.5 * dw
+    ty_inv = -sn * (x0 - cx) + cs * (y0 - cy) + 0.5 * dh
+    inv_mat = np.float32([[cs, sn, tx_inv], [-sn, cs, ty_inv]])
+    ink = cv2.warpAffine(
+        dev_src, inv_mat, (rw, rh),
+        flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+        borderMode=cv2.BORDER_REPLICATE,
+    ).astype(np.float32)
+
+    # Torn-border optical amber scratch / exposure fringe + optional flying-spot scanline sweep at half-res
+    edge_soft = np.clip((2.4 - np.abs(d)) / 2.2, 0.0, 1.0)
+    fringe = np.clip((0.055 - np.abs(gate)) / 0.055, 0.0, 1.0) * (0.40 + 0.60 * burn_pulse)
+    scratch = edge_soft * np.clip(broad + 0.22, 0.0, 1.0)
+    hi_h = np.array([36.0, 90.0, 175.0], dtype=np.float32) * (0.68 * scratch + 0.75 * fringe)[..., None]
+    if mechanical and process != 3:
+        hi_h += np.array([156.0, 176.0, 142.0], dtype=np.float32) * (0.55 * edge_soft)[..., None]
+
+    if seed in _INTERCEPT_SWEEPS:
+        sa, sb = _INTERCEPT_SWEEPS[seed]
+        if sa < t < sb:
+            sw_u = ease_smooth((t - sa) / max(1.0e-4, sb - sa))
+            dscan = (lx / max(1.0, fw) + 0.05 * (ly / max(1.0, fh)) + 0.58 - sw_u * 1.16) * fw
+            band = np.exp(-np.abs(dscan) * 0.032)
+            ink_h = cv2.resize(ink.astype(np.uint8), (hrw, hrh), interpolation=cv2.INTER_AREA)
+            gray = cv2.cvtColor(ink_h, cv2.COLOR_BGR2GRAY).astype(np.float32) * (1.0 / 255.0)
+            gx = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3)
+            gy = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3)
+            edge_hi = np.clip(np.hypot(gx, gy) * 1.85, 0.0, 1.0) * band
+            grid = 0.78 + 0.22 * np.cos(yy_g * 1.57)
+            hi_h += np.array([18.0, 92.0, 255.0], dtype=np.float32) * (edge_hi * grid * 0.85 + 0.10 * band)[..., None]
+            line_core = np.clip((2.4 - np.abs(dscan)) / 2.2, 0.0, 1.0)
+            hi_h += np.array([74.0, 168.0, 255.0], dtype=np.float32) * (line_core * 0.58)[..., None]
+
+    ink += cv2.resize(hi_h, (rw, rh), interpolation=cv2.INTER_LINEAR)
+
+    cov_h = np.clip((d + 2.0 + 18.0 * tear_w) / max(1.0, 3.2 + 34.0 * tear_w), 0.0, 1.0)
+    alpha_h = (cov_h * cov_h * (3.0 - 2.0 * cov_h)) * alpha_env
+    alpha = cv2.resize(alpha_h, (rw, rh), interpolation=cv2.INTER_LINEAR)
+    out = roi * (1.0 - alpha[..., None]) + np.clip(ink, 0.0, 255.0) * alpha[..., None]
+    canvas[y0:y1, x0:x1] = np.clip(np.rint(out), 0, 255).astype(np.uint8)
+
+    p_a = (int(round(cx - cs * 0.36 * fw + sn * 0.36 * fh)), int(round(cy - sn * 0.36 * fw - cs * 0.36 * fh)))
+    p_b = (int(round(cx + cs * 0.36 * fw - sn * 0.36 * fh)), int(round(cy + sn * 0.36 * fw + cs * 0.36 * fh)))
+    return (p_a, p_b)
+
+
+def compose_intercept_frame(
+    feeds: Mapping[str, np.ndarray],
+    frame_idx: int,
+    n_frames: int,
+    fps: float,
+    *,
+    amber_xy: tuple[float, float] | None = None,
+    burn_times: Sequence[float] = (),
+    width: int = 1920,
+    height: int = 1080,
+) -> np.ndarray:
+    """Compose one full-bleed Codex Breath-Intercept frame with torn darkroom contact prints."""
+    t = frame_idx / float(fps)
+    dur = n_frames / float(fps)
+    hero = feeds.get("hero")
+    if hero is None:
+        return np.full((height, width, 3), BG_DARK, dtype=np.uint8)
+    base = hero if (hero.shape[1] == width and hero.shape[0] == height) else _crop_cover(hero, width, height)
+    if t <= 1.55 or t >= dur - 1.35:
+        return base.copy()
+
+    sx = width / 1920.0
+    sy = height / 1080.0
+    burn_pulse = 0.0
+    for tb in burn_times:
+        dist = (t - float(tb)) / 0.14
+        burn_pulse = max(burn_pulse, math.exp(-0.5 * dist * dist))
+
+    # Subtle dynamic optical zoom pivoted near sculpture center
+    zoom = 1.0 + 0.05 * window_envelope(t, 1.55, 3.0, dur - 3.2, dur - 1.35) + 0.045 * burn_pulse
+    if zoom > 1.002:
+        piv_x, piv_y = 0.48 * width, 0.50 * height
+        mat = np.float32([
+            [zoom, 0.0, piv_x * (1.0 - zoom)],
+            [0.0, zoom, piv_y * (1.0 - zoom)],
+        ])
+        canvas = cv2.warpAffine(base, mat, (width, height), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    else:
+        canvas = base.copy()
+
+    # Fast darkroom darken base (preserves amber/cyan richness without a full-1080p float32 pass)
+    obs = 0.34 * window_envelope(t, 1.55, 2.8, dur - 3.0, dur - 1.35)
+    if obs > 0.01:
+        canvas = cv2.convertScaleAbs(canvas, alpha=1.0 - 0.24 * obs, beta=0)
+
+    # Composite active torn/stepped darkroom contact-print fragments
+    anchors: list[tuple[tuple[int, int], tuple[int, int]]] = []
+    for feed_key, (t0, t1), box, ang, proc, mech, rough, slide_px, seed in _INTERCEPT_FRAGMENTS:
+        if not (t0 < t < t1) or feed_key not in feeds:
+            continue
+        fade_in = ease_smooth((t - t0) / 0.36)
+        fade_out = ease_smooth((t - (t1 - 0.34)) / 0.34)
+        scaled_box = (box[0] * sx, box[1] * sy, box[2] * sx, box[3] * sy)
+        res = _composite_intercept_fragment(
+            canvas, feeds[feed_key], scaled_box, ang, proc, mech, rough,
+            fade_in, fade_out, slide_px * sx, seed, t, burn_pulse,
+        )
+        if res is not None:
+            anchors.append(res)
+
+    # Hairline registration links between active fragments + live amber-crest reticle
+    ink_alpha = window_envelope(t, 1.60, 2.25, dur - 2.20, dur - 1.40)
+    if ink_alpha > 0.04:
+        ov = canvas.copy()
+        for idx_a in range(1, len(anchors)):
+            p0 = anchors[idx_a - 1][0]
+            p1 = anchors[idx_a][1]
+            cv2.line(ov, p0, p1, CREAM, 1, cv2.LINE_AA)
+            prog = (t * 0.65 + 0.27 * idx_a) % 1.0
+            hx = int(round(p0[0] + (p1[0] - p0[0]) * prog))
+            hy = int(round(p0[1] + (p1[1] - p0[1]) * prog))
+            tx = int(round(p0[0] + (p1[0] - p0[0]) * max(0.0, prog - 0.08)))
+            ty = int(round(p0[1] + (p1[1] - p0[1]) * max(0.0, prog - 0.08)))
+            cv2.line(ov, (tx, ty), (hx, hy), AMBER, 2, cv2.LINE_AA)
+
+        for pa, pb in anchors:
+            cv2.drawMarker(ov, pa, CYAN, cv2.MARKER_CROSS, max(8, int(round(12 * sx))), 1, cv2.LINE_AA)
+            cv2.drawMarker(ov, pb, AMBER, cv2.MARKER_CROSS, max(7, int(round(10 * sx))), 1, cv2.LINE_AA)
+
+        # Live projected 3D-to-2D reticle tracking the molten-amber wave crest during acquisition/build
+        if amber_xy is not None and 1.60 < t < 11.80:
+            ax_i = int(round(max(80 * sx, min(width - 180 * sx, amber_xy[0]))))
+            ay_i = int(round(max(80 * sy, min(height - 80 * sy, amber_xy[1]))))
+            rad = int(round((34 + 14 * burn_pulse) * sx))
+            arm = max(8, int(round(rad * 0.36)))
+            for sgn_x in (-1, 1):
+                for sgn_y in (-1, 1):
+                    vx, vy = ax_i + sgn_x * rad, ay_i + sgn_y * rad
+                    cv2.line(ov, (vx, vy), (vx - sgn_x * arm, vy), AMBER, 2, cv2.LINE_AA)
+                    cv2.line(ov, (vx, vy), (vx, vy - sgn_y * arm), AMBER, 2, cv2.LINE_AA)
+            cv2.drawMarker(ov, (ax_i, ay_i), AMBER, cv2.MARKER_CROSS, 8, 1, cv2.LINE_AA)
+            lx1, ly1 = ax_i + int(round(rad + 36 * sx)), ay_i - int(round(rad + 28 * sy))
+            cv2.line(ov, (ax_i + rad, ay_i - rad), (lx1, ly1), AMBER, 1, cv2.LINE_AA)
+            cv2.line(ov, (lx1, ly1), (lx1 + int(round(94 * sx)), ly1), AMBER, 1, cv2.LINE_AA)
+            _blit_label(ov, lx1 + 4, ly1 - 22, f"02  {frame_idx:04d}", CREAM, max(12, int(round(16 * sy))))
+
+        # Tiny frame-address tick strip bottom-right (strictly minimal darkroom mark)
+        tx_b, ty_b = int(round(width - 210 * sx)), int(round(height - 54 * sy))
+        cv2.line(ov, (tx_b, ty_b), (tx_b + int(round(96 * sx)), ty_b), CREAM, 1, cv2.LINE_AA)
+        for k_t in range(9):
+            ux = tx_b + int(round(k_t * 12 * sx))
+            cv2.line(ov, (ux, ty_b), (ux, ty_b - (9 if k_t % 4 == 0 else 4)), CREAM, 1, cv2.LINE_AA)
+        _blit_label(ov, tx_b + int(round(108 * sx)), ty_b - 12, f"4PI {frame_idx:04d}", CREAM, max(11, int(round(15 * sy))))
+
+        blend_a = min(0.88, ink_alpha * 0.85)
+        canvas = cv2.addWeighted(ov, blend_a, canvas, 1.0 - blend_a, 0.0)
+
+    return canvas
+
+
 def encode_muxed_video(
     frames_iter,
     audio_wav: Path,
